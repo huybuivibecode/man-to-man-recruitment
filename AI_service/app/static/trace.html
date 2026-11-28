@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Agent Trace Lab</title>
+  <script>if(location.protocol==='file:')location.replace('http://127.0.0.1:8002/ui/trace.html'+location.search)</script>
+  <link rel="stylesheet" href="app.css?v=saas-6">
+</head>
+<body class="trace-page">
+<header class="topbar"><div class="brand"><span>Man To Man</span><small>Recruitment OS</small></div><nav class="nav" aria-label="Điều hướng chính"><a href="messenger.html?v=saas-6">Tin nhắn</a><a href="consultant-v2.html?v=saas-6">Tư vấn viên</a><a href="candidate.html?v=saas-6">Ứng viên</a><a href="email.html?v=saas-6">Email</a><a href="knowledge.html?v=saas-7">Knowledge</a><a class="active" href="trace.html?v=saas-6">Trace Lab</a></nav><div class="workspace-account"><span class="account-status"></span><div><b>Development</b><small>Quan sát Agent</small></div><span class="account-avatar">AI</span></div></header>
+<main class="trace-layout">
+  <aside class="trace-column">
+    <div class="trace-bar"><b>Người dùng giả lập</b><button id="reloadUsers">↻</button></div>
+    <form id="createForm" class="trace-create">
+      <input id="fullName" placeholder="Họ tên người dùng" required>
+      <input id="phone" placeholder="Số điện thoại">
+      <select id="company"><option value="">Chưa chọn công ty</option><option value="murata">Murata</option><option value="daiwa">Daiwa</option><option value="needs_advice">Cần tư vấn</option></select>
+      <button>Tạo và lưu database</button>
+    </form>
+    <div id="users" class="trace-scroll"><div class="empty">Đang tải…</div></div>
+  </aside>
+  <section class="trace-column">
+    <div class="trace-bar"><b id="chatTitle">Chọn người dùng để chat</b><span id="actionBadge" class="badge">Chưa chạy</span></div>
+    <div id="messages" class="trace-scroll"><div class="empty">Tin nhắn và lịch sử sẽ xuất hiện ở đây.</div></div>
+    <form id="chatForm" class="trace-form"><textarea id="chatInput" placeholder="Nhập câu hỏi thử nghiệm…" disabled required></textarea><button id="send" disabled>Gửi</button></form>
+  </section>
+  <section class="trace-column trace-pane">
+    <div class="trace-bar"><b>Đầu vào và đầu ra từng bước</b><button id="expandAll" class="secondary">Mở tất cả</button></div>
+    <div id="trace" class="trace-scroll"><div class="empty">Gửi tin nhắn hoặc chọn phản hồi cũ để xem trace.</div></div>
+  </section>
+</main>
+<script src="ui-common.js?v=saas-9"></script>
+<script>
+const $=id=>document.getElementById(id); let sessionId=null,currentName='',runsByMessage={};
+async function api(url,options={}){const r=await fetch(url,options),t=await r.text();let d={};if(t){try{d=JSON.parse(t)}catch{throw Error('API trả dữ liệu không hợp lệ')}}if(!r.ok)throw Error(d.detail||`HTTP ${r.status}`);return d}
+function pretty(v){return JSON.stringify(v??null,null,2)}
+function showError(target,e){target.innerHTML='';const x=document.createElement('div');x.className='error';x.textContent=e.message;target.appendChild(x)}
+function renderTrace(items,action='',reason=''){$('trace').innerHTML='';$('actionBadge').textContent=action||'Không có Action';if(reason){const p=document.createElement('div');p.className='step open llm';p.innerHTML='<div class="stepHead"><b>Lý do chọn Action</b></div>';const b=document.createElement('div');b.className='stepBody';b.textContent=reason;p.appendChild(b);$('trace').appendChild(p)}if(!items?.length){$('trace').innerHTML+='<div class="empty">Lượt này chưa có trace.</div>';return}items.forEach((s,i)=>{const box=document.createElement('div');box.className=`step ${s.type||'tool'} ${i===0?'open':''}`;const h=document.createElement('div');h.className='stepHead';const n=document.createElement('b');n.textContent=`${s.order||i+1}. ${s.name||'step'}`;const badge=document.createElement('span');badge.className='badge';badge.textContent=(s.type||'step').toUpperCase();h.append(n,badge);h.onclick=()=>box.classList.toggle('open');const body=document.createElement('div');body.className='stepBody';if(s.prompt){const l=document.createElement('div');l.className='label';l.textContent=`PROMPT ${s.prompt_name||''}`;const pre=document.createElement('pre');pre.textContent=s.prompt;body.append(l,pre)}[['INPUT',s.input],['OUTPUT',s.output]].forEach(([label,val])=>{const l=document.createElement('div');l.className='label';l.textContent=label;const pre=document.createElement('pre');pre.textContent=pretty(val);body.append(l,pre)});box.append(h,body);$('trace').appendChild(box)})}
+function addMessage(item){const box=document.createElement('div');box.className=`trace-msg ${item.sender_type}`;const m=document.createElement('span');m.className='trace-meta';m.textContent=`${item.sender_type} · ${item.created_at||''}`;const b=document.createElement('span');b.textContent=item.message;box.append(m,b);const run=runsByMessage[item.id];if(run){box.onclick=()=>renderTrace((run.agent_run_steps||[]).map(s=>({order:s.step_order,type:s.step_type,name:s.name,prompt_name:s.prompt_name,prompt:s.prompt_text,input:s.input_json,output:s.output_json,error:s.error_message})),run.selected_action||'',run.reason_summary||'')}else if(item.metadata?.agent_trace?.length)box.onclick=()=>renderTrace(item.metadata.agent_trace,item.metadata.selected_action||'','Trace cũ trong metadata');$('messages').appendChild(box)}
+async function loadUsers(){try{const data=await api('/api/v1/test-users');$('users').innerHTML='';if(!data.length){$('users').innerHTML='<div class="empty">Chưa có người dùng giả lập.</div>';return}data.forEach(u=>{const x=document.createElement('div');x.className='trace-user'+(u.messenger_id===sessionId?' active':'');const n=document.createElement('b');n.textContent=u.full_name;const c=document.createElement('small');c.textContent=`${u.preferred_company||'chưa chọn công ty'} · ${u.messenger_id}`;x.append(n,c);x.onclick=()=>selectUser(u);$('users').appendChild(x)})}catch(e){showError($('users'),e)}}
+async function selectUser(u){sessionId=u.messenger_id;currentName=u.full_name;$('chatTitle').textContent=u.full_name;$('chatInput').disabled=false;$('send').disabled=false;await loadUsers();await loadHistory()}
+async function loadHistory(){try{const d=await api(`/api/v1/test-users/${encodeURIComponent(sessionId)}/history`);runsByMessage={};(d.agent_runs||[]).forEach(run=>{if(run.assistant_message_id)runsByMessage[run.assistant_message_id]=run});$('messages').innerHTML='';if(!d.messages?.length)$('messages').innerHTML='<div class="empty">Chưa có tin nhắn.</div>';else d.messages.forEach(addMessage);$('messages').scrollTop=$('messages').scrollHeight}catch(e){showError($('messages'),e)}}
+$('createForm').onsubmit=async e=>{e.preventDefault();try{const u=await api('/api/v1/test-users',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({full_name:$('fullName').value.trim(),phone:$('phone').value.trim()||null,preferred_company:$('company').value||null})});$('createForm').reset();await loadUsers();await selectUser(u)}catch(err){alert(err.message)}};
+$('chatForm').onsubmit=async e=>{e.preventDefault();const text=$('chatInput').value.trim();if(!text||!sessionId)return;$('send').disabled=true;try{$('chatInput').value='';const d=await api('/api/v1/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:text,session_id:sessionId})});renderTrace(d.execution_trace,d.selected_action,d.reason_summary);await loadHistory()}catch(err){alert(err.message)}finally{$('send').disabled=false}};
+$('reloadUsers').onclick=loadUsers;$('expandAll').onclick=()=>document.querySelectorAll('.step').forEach(x=>x.classList.add('open'));loadUsers();
+</script>
+</body></html>

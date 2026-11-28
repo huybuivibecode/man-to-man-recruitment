@@ -1,0 +1,11 @@
+.env
+.env.*
+!.env.example
+gmail_token*.json
+client_secret*.json
+LOGIN_ACCOUNTS.txt
+*.log
+__pycache__/
+*.py[cod]
+.venv/
+/knowledge/
