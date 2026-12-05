@@ -1,6 +1,7 @@
 const byId = id => document.getElementById(id);
 const input = byId('message');
 const asking = byId('askConsultant');
+const newChat = byId('newCandidateChat');
 const messages = byId('messages');
 const search = byId('chatSearch');
 const chatLayout = document.querySelector('.candidate-web-layout');
@@ -8,6 +9,7 @@ const jobBanners = byId('jobBanners');
 const jobBannerToggle = byId('jobBannerToggle');
 const jobPrompts = [...chatLayout.querySelectorAll('button[data-prompt]')];
 const endpoint = '/api/v1/web-chat';
+const welcomeText = messages.firstElementChild.textContent;
 let state;
 let busy = false;
 let revision = 0;
@@ -25,6 +27,7 @@ function showFeedback(text, failed = false) {
 function updateControls() {
   input.disabled = !state || state.mode === 'closed';
   byId('send').disabled = input.disabled || busy || !input.value.trim();
+  newChat.disabled = !state || busy;
   asking.disabled = busy || !state?.has_conversation || state.mode !== 'agent';
   asking.hidden = ['consultant', 'closed', 'handoff'].includes(state?.mode);
   for (const button of jobPrompts) button.disabled = input.disabled || busy;
@@ -78,7 +81,7 @@ function renderThread() {
     const scrolledToEnd = messages.scrollHeight - messages.clientHeight - messages.scrollTop < 40;
     const oldScrollTop = messages.scrollTop;
     renderMessages(messages, visible);
-    if (query && !visible.length) messages.firstElementChild.textContent = 'Không tìm thấy tin nhắn phù hợp.';
+    if (!visible.length) messages.firstElementChild.textContent = query ? 'Không tìm thấy tin nhắn phù hợp.' : welcomeText;
     if (!scrolledToEnd && !busy) messages.scrollTop = oldScrollTop;
   }
   shownMessages = signature;
@@ -104,7 +107,7 @@ async function refresh() {
   }
 }
 
-async function post(path, body, pendingText) {
+async function post(path, body, pendingText, retryMessage = 'Chưa xác nhận được phản hồi. Bạn có thể gửi lại cùng tin nhắn.') {
   busy = true;
   revision++;
   updateControls();
@@ -117,7 +120,7 @@ async function post(path, body, pendingText) {
     return true;
   } catch (error) {
     showFeedback(error.status >= 500 || !error.status
-      ? 'Chưa xác nhận được phản hồi. Bạn có thể gửi lại cùng tin nhắn.'
+      ? retryMessage
       : error.message, true);
     return false;
   } finally {
@@ -150,6 +153,21 @@ input.addEventListener('keydown', event => {
 
 asking.addEventListener('click', () => {
   if (!asking.disabled) void post('/handoff', {}, 'Đang gửi yêu cầu tiếp nhận…');
+});
+newChat.addEventListener('click', async () => {
+  if (newChat.disabled) return;
+  const previousDraft = input.value;
+  const opened = await post('/new', {}, 'Đang tạo cuộc trò chuyện mới…', 'Chưa mở được cuộc trò chuyện mới. Bạn có thể bấm Chat mới để thử lại.');
+  if (!opened) return;
+  sentAttempt = undefined;
+  if (input.value === previousDraft) input.value = '';
+  search.value = '';
+  search.hidden = true;
+  byId('chatSearchToggle').setAttribute('aria-expanded', 'false');
+  showJobBanners(true);
+  renderThread();
+  updateControls();
+  input.focus();
 });
 byId('chatSearchToggle').addEventListener('click', event => {
   search.hidden = !search.hidden;

@@ -1,6 +1,6 @@
 from typing import Any, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from app.api.dependencies import get_consultant_inbox, get_current_employee
@@ -22,13 +22,7 @@ class CaseStatusRequest(BaseModel):
     case_status: Literal["contacting", "interview_scheduled", "interviewed", "closed"]
 
 
-def require_local_request(request: Request) -> None:
-    host = request.client.host if request.client else ""
-    if host not in {"127.0.0.1", "::1"}:
-        raise HTTPException(status_code=403, detail="Local test console only")
-
-
-@router.get("/employees", dependencies=[Depends(require_local_request)])
+@router.get("/employees")
 def employees(
     service: ConsultantInboxService = Depends(get_consultant_inbox),
     principal: AuthPrincipal = Depends(get_current_employee),
@@ -37,7 +31,7 @@ def employees(
     return rows if principal.role == "admin" else [row for row in rows if row["id"] == principal.employee_id]
 
 
-@router.get("/cases", dependencies=[Depends(require_local_request)])
+@router.get("/cases")
 def cases(
     limit: int = Query(default=100, ge=1, le=200),
     employee_id: str | None = Query(default=None),
@@ -48,7 +42,7 @@ def cases(
     return service.list_cases(limit, selected_employee)
 
 
-@router.get("/inbox", dependencies=[Depends(require_local_request)])
+@router.get("/inbox")
 def inbox(
     limit: int = Query(default=50, ge=1, le=100),
     service: ConsultantInboxService = Depends(get_consultant_inbox),
@@ -73,7 +67,7 @@ def interviews(
     return service.interview_calendar(limit, offset)
 
 
-@router.get("/conversations/{conversation_id}", dependencies=[Depends(require_local_request)])
+@router.get("/conversations/{conversation_id}")
 def conversation(
     conversation_id: str,
     service: ConsultantInboxService = Depends(get_consultant_inbox),
@@ -84,7 +78,7 @@ def conversation(
         raise HTTPException(status_code=404, detail=str(error)) from error
 
 
-@router.post("/conversations/{conversation_id}/claim", dependencies=[Depends(require_local_request)])
+@router.post("/conversations/{conversation_id}/claim")
 def claim(conversation_id: str, request: ClaimRequest, service: ConsultantInboxService = Depends(get_consultant_inbox), principal: AuthPrincipal = Depends(get_current_employee)) -> dict[str, Any]:
     try:
         employee_id = request.employee_id if principal.role == "admin" and request.employee_id else principal.employee_id
@@ -95,7 +89,7 @@ def claim(conversation_id: str, request: ClaimRequest, service: ConsultantInboxS
         raise HTTPException(status_code=409, detail=str(error)) from error
 
 
-@router.patch("/conversations/{conversation_id}/case-status", dependencies=[Depends(require_local_request)])
+@router.patch("/conversations/{conversation_id}/case-status")
 def update_case_status(conversation_id: str, request: CaseStatusRequest, service: ConsultantInboxService = Depends(get_consultant_inbox), principal: AuthPrincipal = Depends(get_current_employee)) -> dict[str, str]:
     try:
         return service.update_case_status(conversation_id, request.case_status, principal.employee_id, principal.role)
@@ -105,7 +99,7 @@ def update_case_status(conversation_id: str, request: CaseStatusRequest, service
         raise HTTPException(status_code=400, detail=str(error)) from error
 
 
-@router.post("/conversations/{conversation_id}/reply", dependencies=[Depends(require_local_request)])
+@router.post("/conversations/{conversation_id}/reply")
 def reply(
     conversation_id: str,
     request: ConsultantReply,

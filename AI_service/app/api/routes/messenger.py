@@ -42,17 +42,17 @@ class ConversationMarkersRequest(BaseModel):
     follow_up_at: datetime | None = None
 
 
-@router.get("/{session_id}/state", dependencies=[Depends(require_local_request)])
+@router.get("/{session_id}/state")
 def state(session_id: str, service: MessengerService = Depends(get_messenger_service)) -> dict[str, Any]:
     return service.state(session_id)
 
 
-@router.get("/markers/all", dependencies=[Depends(require_local_request)])
+@router.get("/markers/all")
 def markers(service: MessengerService = Depends(get_messenger_service)) -> dict[str, Any]:
     return {"items": service.list_markers()}
 
 
-@router.patch("/{session_id}/markers", dependencies=[Depends(require_local_request)])
+@router.patch("/{session_id}/markers")
 def update_markers(
     session_id: str,
     request: ConversationMarkersRequest,

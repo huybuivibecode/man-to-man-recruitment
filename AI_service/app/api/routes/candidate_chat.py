@@ -34,13 +34,23 @@ def _session(request: Request, service: CandidateChatService = Depends(_service)
     return session_id
 
 
+def _set_session_cookie(request: Request, response: Response, service: CandidateChatService) -> None:
+    response.set_cookie(COOKIE, service.new_token(), max_age=SESSION_AGE, path="/api/v1/web-chat",
+                        httponly=True, secure=request.url.scheme == "https", samesite="strict")
+
+
 @router.get("")
 def state(request: Request, response: Response, service: CandidateChatService = Depends(_service)) -> dict:
     session_id = service.session_id(request.cookies.get(COOKIE))
     if not session_id:
-        response.set_cookie(COOKIE, service.new_token(), max_age=SESSION_AGE, path="/api/v1/web-chat",
-                            httponly=True, secure=request.url.scheme == "https", samesite="strict")
+        _set_session_cookie(request, response, service)
     return service.state(session_id)
+
+
+@router.post("/new")
+def new_chat(request: Request, response: Response, service: CandidateChatService = Depends(_service)) -> dict:
+    _set_session_cookie(request, response, service)
+    return service.state(None)
 
 
 @router.post("/messages")

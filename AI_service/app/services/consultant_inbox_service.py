@@ -129,16 +129,14 @@ class ConsultantInboxService:
         assignment = {
             "employee_id": employee_id,
             "employee_name": employee["full_name"],
-            "accepted_at": datetime.now(timezone.utc).isoformat(),
+            "accepted_at": conversation.get("assigned_at") or datetime.now(timezone.utc).isoformat(),
         }
+        if not self.repository.claim_conversation(conversation, employee_id, assignment["accepted_at"]):
+            raise ValueError("Case vừa được cập nhật. Hãy làm mới trước khi tiếp nhận.")
         self.repository.update_context(conversation_id, {"context_snapshot": {
             **snapshot, "assignment": assignment, "chat_mode": "consultant",
             "case_status": conversation.get("case_status") or "contacting",
         }})
-        self.repository.update_conversation(conversation_id, {
-            "assigned_employee_id": employee_id, "assigned_at": assignment["accepted_at"],
-            "chat_mode": "consultant", "status": "active",
-        })
         self.repository.claim_handoff(conversation_id, employee_id)
         return {"status": "claimed", "assignment": assignment}
 

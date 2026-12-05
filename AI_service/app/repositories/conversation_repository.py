@@ -72,12 +72,13 @@ class ConversationRepository:
         )
         return result.data[0] if result.data else None
 
-    def recent_messages(self, conversation_id: str, limit: int = 20) -> list[dict[str, Any]]:
+    def recent_messages(self, conversation_id: str, limit: int = 20, *, include_trace: bool = True) -> list[dict[str, Any]]:
+        metadata_column = "metadata" if include_trace else "attachment:metadata->attachment"
         for attempt in range(2):
             try:
                 result = (
                     self.client.table("messages")
-                    .select("id,sender_type,message,created_at,metadata")
+                    .select("id,sender_type,message,created_at," + metadata_column)
                     .eq("conversation_id", conversation_id)
                     .order("created_at", desc=True)
                     .limit(limit)
@@ -88,7 +89,12 @@ class ConversationRepository:
                 if attempt == 1:
                     raise
                 time.sleep(0.25)
-        return list(reversed(result.data or []))
+        rows = list(reversed(result.data or []))
+        if not include_trace:
+            for row in rows:
+                attachment = row.pop("attachment", None)
+                row["metadata"] = {"attachment": attachment} if attachment else {}
+        return rows
 
     def external_message_exists(self, external_message_id: str) -> bool:
         result = (self.client.table("messages").select("id")
@@ -119,6 +125,17 @@ class ConversationRepository:
 
     def update_conversation(self, conversation_id: str, fields: dict[str, Any]) -> None:
         self.client.table("conversations").update(fields).eq("id", conversation_id).execute()
+
+    def claim_conversation(self, conversation: dict[str, Any], employee_id: str, accepted_at: str) -> bool:
+        query = (self.client.table("conversations").update({
+            "assigned_employee_id": employee_id, "assigned_at": accepted_at,
+            "chat_mode": "consultant", "status": "active",
+        }).eq("id", conversation["id"]).eq("status", conversation["status"]))
+        if conversation.get("assigned_employee_id"):
+            query = query.eq("assigned_employee_id", employee_id)
+        else:
+            query = query.is_("assigned_employee_id", "null")
+        return bool(query.execute().data)
 
     def append_exchange(
         self,
@@ -225,7 +242,7 @@ class ConversationRepository:
         return {
             "conversation": conversation_result.data[0],
             "context": self.get_context(conversation_id),
-            "messages": self.recent_messages(conversation_id, limit=100),
+            "messages": self.recent_messages(conversation_id, limit=100, include_trace=include_agent_runs),
             "handoff": self.latest_handoff(conversation_id),
             "interviews": self.list_interviews(conversation_id),
             "agent_runs": self.list_agent_runs(conversation_id) if include_agent_runs else [],
@@ -367,7 +384,7 @@ class ConversationRepository:
         return {
             "conversation": conversation,
             "context": self.get_context(conversation_id),
-            "messages": self.recent_messages(conversation_id, limit=100),
+            "messages": self.recent_messages(conversation_id, limit=100, include_trace=False),
         }
 
     def list_markers(self) -> list[dict[str, Any]]:
