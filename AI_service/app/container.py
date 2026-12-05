@@ -6,6 +6,7 @@ from app.agents import RecruitmentReActAgent
 from app.config import Settings, get_settings
 from app.database import SupabaseProvider
 from app.repositories import CandidateRepository, ConversationRepository, EmailCandidateRepository, EmployeeRepository, KnowledgeRepository, RecruitmentRepository
+from app.services.candidate_chat_service import CandidateChatService
 from app.services import (
     CandidateService,
     AuthService,
@@ -62,6 +63,10 @@ class Container:
         return SupabaseProvider(self.settings)
 
     @cached_property
+    def recruitment_repository(self) -> RecruitmentRepository:
+        return RecruitmentRepository(self.database.client)
+
+    @cached_property
     def auth_service(self) -> AuthService:
         return AuthService(
             EmployeeRepository(self.database.client),
@@ -78,14 +83,14 @@ class Container:
         return CandidateService(
             CandidateRepository(self.database.client),
             ConversationRepository(self.database.client),
-            RecruitmentRepository(self.database.client),
+            self.recruitment_repository,
         )
 
     @cached_property
     def conversation_service(self) -> ConversationService:
         return ConversationService(
             ConversationRepository(self.database.client),
-            RecruitmentRepository(self.database.client),
+            self.recruitment_repository,
         )
 
     @cached_property
@@ -95,6 +100,7 @@ class Container:
             EmployeeRepository(self.database.client),
             CandidateRepository(self.database.client),
             self.facebook_messenger_service,
+            self.recruitment_repository,
         )
 
     @cached_property
@@ -106,6 +112,10 @@ class Container:
             EmployeeRepository(self.database.client),
             self.facebook_messenger_service,
         )
+
+    @cached_property
+    def candidate_chat_service(self) -> CandidateChatService:
+        return CandidateChatService(self.messenger_service, self.conversation_service, self.settings.app_auth_secret)
 
     @cached_property
     def test_user_service(self) -> TestUserService:
@@ -128,7 +138,7 @@ class Container:
             self.llm,
             self.settings.gemini_embedding_model,
             self.settings.knowledge_dir.parent,
-            RecruitmentRepository(self.database.client),
+            self.recruitment_repository,
         )
         return KnowledgeAdminService(repository, ingestion, self.settings.knowledge_dir)
 

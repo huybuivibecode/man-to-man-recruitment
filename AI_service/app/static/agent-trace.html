@@ -1,0 +1,470 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Agent Trace Lab</title>
+  <script>if(location.protocol==='file:')location.replace('http://127.0.0.1:8000/ui/agent-trace.html'+location.search+location.hash)</script>
+  <link rel="stylesheet" href="app.css?v=mtm-1">
+  <link rel="stylesheet" href="workspace.css?v=mtm-1">
+  <style>
+    body.trace-page { display: flex; flex-direction: column; min-height: 100vh; height: 100dvh; }
+    .trace-page .trace-layout { flex: 1; height: auto; min-height: 360px; }
+    .trace-page .trace-layout > .trace-column { display: flex; min-width: 0; min-height: 0; }
+    .trace-page .trace-view-switcher { display: none; }
+    .trace-page .trace-bar { flex: none; flex-wrap: wrap; }
+    .trace-page #chatTitle, .trace-page .trace-user, .trace-page .stepBody,
+    .trace-page .trace-msg, .trace-page .trace-status { overflow-wrap: anywhere; }
+    .trace-page .trace-scroll { min-height: 0; }
+    .trace-page .trace-status { margin: 0; color: var(--muted); padding: 8px 14px; }
+    .trace-page .trace-status.error { color: #9f2438; margin: 6px 12px; }
+    .trace-page .trace-user { display: block; width: 100%; text-align: left; color: var(--ink); background: var(--panel); border-color: var(--line); }
+    .trace-page .trace-user.active, .trace-page .trace-user:hover { color: #172033; }
+    .trace-page .trace-user.active small, .trace-page .trace-user:hover small { color: #475467; }
+    .trace-page .trace-msg { cursor: auto; }
+    .trace-page .trace-msg button { display: flex; margin-top: 8px; }
+    .trace-page .stepHead { list-style: none; align-items: center; }
+    .trace-page .stepHead::-webkit-details-marker { display: none; }
+    .trace-page summary.stepHead::before { content: '▸'; }
+    .trace-page details[open] > summary.stepHead::before { content: '▾'; }
+    .trace-page .stepHead b { flex: 1; overflow-wrap: anywhere; }
+    .trace-page .step[open] > .stepBody { display: block; }
+    .trace-page .trace-form { grid-template-columns: minmax(0, 1fr) auto; }
+    .trace-page .trace-form textarea { max-height: 30dvh; }
+    [data-theme="dark"] .trace-page :is(.trace-bar, .trace-create, .trace-form, .step, .stepHead, .trace-msg) {
+      background: var(--panel); color: var(--ink); border-color: var(--line);
+    }
+    @media (max-width: 1320px) {
+      .trace-page .trace-layout { grid-template-columns: 280px minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+      .trace-page .trace-view-switcher { display: flex; grid-column: 1 / -1; gap: 6px; padding: 8px 12px; border-bottom: 1px solid var(--line); }
+      .trace-page .trace-view-switcher [aria-pressed="true"] { background: var(--saas-blue); color: #fff; border-color: transparent; }
+      .trace-page #traceViewUsers { display: none; }
+      .trace-page #traceUsersPanel { grid-area: 2 / 1; }
+      .trace-page #traceChatPanel, .trace-page #traceDetailsPanel { grid-area: 2 / 2; height: auto; border-top: 0; }
+      .trace-page .trace-layout[data-view="details"] #traceChatPanel,
+      .trace-page .trace-layout:not([data-view="details"]) #traceDetailsPanel { display: none; }
+    }
+    @media (max-width: 760px) {
+      .trace-page .trace-layout { grid-template-columns: minmax(0, 1fr); }
+      .trace-page .trace-view-switcher > button { flex: 1; padding-inline: 6px; min-height: 44px; }
+      .trace-page #traceViewUsers { display: inline-flex; }
+      .trace-page #traceUsersPanel, .trace-page #traceChatPanel, .trace-page #traceDetailsPanel { grid-area: 2 / 1; border-right: 0; }
+      .trace-page .trace-layout:not([data-view="users"]) #traceUsersPanel,
+      .trace-page .trace-layout:not([data-view="chat"]) #traceChatPanel { display: none; }
+      .trace-page .trace-bar { min-height: 54px; padding: 8px 12px; }
+    }
+  </style>
+</head>
+<body class="trace-page mtm-workspace">
+<header class="workspace-rail"></header>
+<main id="traceWorkspace" class="trace-layout" data-view="users">
+  <nav class="trace-view-switcher" aria-label="Chế độ xem Trace Lab">
+    <button id="traceViewUsers" type="button" class="secondary" aria-controls="traceUsersPanel" aria-pressed="true">Người dùng</button>
+    <button id="traceViewChat" type="button" class="secondary" aria-controls="traceChatPanel" aria-pressed="false">Hội thoại</button>
+    <button id="traceViewDetails" type="button" class="secondary" aria-controls="traceDetailsPanel" aria-pressed="false">Trace</button>
+  </nav>
+  <aside id="traceUsersPanel" class="trace-column" aria-labelledby="traceUsersTitle">
+    <div class="trace-bar"><b id="traceUsersTitle">Người dùng giả lập</b><button id="reloadUsers" type="button" aria-label="Làm mới người dùng">↻</button></div>
+    <div class="trace-scroll">
+      <form id="createForm" class="trace-create">
+        <input id="fullName" placeholder="Họ tên người dùng" aria-label="Họ tên người dùng" maxlength="255" required>
+        <input id="phone" type="tel" placeholder="Số điện thoại" aria-label="Số điện thoại" maxlength="20">
+        <select id="company" aria-label="Công ty"><option value="">Chưa chọn công ty</option></select>
+        <p id="traceCatalogStatus" class="company-feedback" role="status" hidden></p><button id="createTestUser" type="submit">Tạo và lưu database</button>
+      </form>
+      <p id="createStatus" class="trace-status" role="status" hidden></p>
+      <p id="usersStatus" class="trace-status" role="status" hidden></p>
+      <div class="page-filters trace-filters">
+        <input id="traceUserSearch" type="search" aria-label="Tìm người dùng thử nghiệm" placeholder="Tìm tên hoặc mã phiên">
+        <select id="traceCompanyFilter" aria-label="Lọc công ty của người dùng"><option value="">Tất cả công ty</option></select>
+      </div>
+      <div id="users"></div>
+    </div>
+  </aside>
+  <section id="traceChatPanel" class="trace-column" aria-labelledby="chatTitle">
+    <div class="trace-bar"><b id="chatTitle">Chọn người dùng để chat</b><span id="actionBadge" class="badge">Chưa chạy</span><button id="reloadHistory" type="button" class="secondary" aria-label="Làm mới lịch sử" disabled>↻</button></div>
+    <p id="historyStatus" class="trace-status" role="status" hidden></p>
+    <div id="messages" class="trace-scroll"><div class="empty">Tin nhắn và lịch sử sẽ xuất hiện ở đây.</div></div>
+    <p id="chatStatus" class="trace-status" role="status" hidden></p>
+    <form id="chatForm" class="trace-form"><textarea id="chatInput" placeholder="Nhập câu hỏi thử nghiệm…" aria-label="Câu hỏi thử nghiệm" maxlength="10000" disabled required></textarea><button id="send" type="submit" disabled>Gửi</button></form>
+  </section>
+  <section id="traceDetailsPanel" class="trace-column trace-pane" aria-labelledby="traceDetailsTitle">
+    <div class="trace-bar"><b id="traceDetailsTitle" tabindex="-1">Đầu vào và đầu ra từng bước</b><span id="traceActionBadge" class="badge" hidden></span><button id="expandAll" type="button" class="secondary" disabled>Mở tất cả</button></div>
+    <div id="trace" class="trace-scroll"><div class="empty">Gửi tin nhắn hoặc chọn phản hồi cũ để xem trace.</div></div>
+  </section>
+</main>
+<script src="ui-common.js?v=mtm-1"></script>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const workspace = $('traceWorkspace');
+  const chatInput = $('chatInput');
+  const compact = matchMedia('(max-width: 760px)');
+  const viewButtons = {users: $('traceViewUsers'), chat: $('traceViewChat'), details: $('traceViewDetails')};
+  const sessions = new Map();
+  const createdUsers = new Map();
+  let users = [];
+  let selected = null;
+  let intent = 0;
+  let usersVersion = 0;
+  let scrollChatOnShow = false;
+
+  async function requestJson(url, payload) {
+    const options = payload ? {
+      method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(payload)
+    } : {cache: 'no-store', signal: AbortSignal.timeout(15000)};
+    const response = await fetch(url, options);
+    if (response.status === 401) {
+      location.replace(`/ui/login.html?next=${encodeURIComponent(location.pathname + location.search)}`);
+      throw new Error('Phiên đăng nhập đã hết hạn');
+    }
+    const data = await response.json().catch(() => null);
+    if (!response.ok) {
+      const detail = data?.detail;
+      const message = Array.isArray(detail) ? detail.map(issue => issue.msg).join(' · ') : detail;
+      throw new Error(message || `HTTP ${response.status}`);
+    }
+    if (data === null) throw new Error('API trả dữ liệu không hợp lệ');
+    return data;
+  }
+
+  function element(tag, className, text = '') {
+    const node = document.createElement(tag);
+    node.className = className;
+    node.textContent = text;
+    return node;
+  }
+
+  function showStatus(id, message, error = false) {
+    const node = $(id);
+    node.classList.toggle('error', error);
+    node.hidden = !message;
+    node.textContent = message;
+  }
+
+  function syncView() {
+    const view = workspace.dataset.view;
+    const shown = view === 'users' && !compact.matches ? 'chat' : view;
+    for (const [name, button] of Object.entries(viewButtons)) {
+      button.setAttribute('aria-pressed', String(name === shown));
+    }
+    if (shown === 'chat' && scrollChatOnShow) scrollMessages();
+  }
+
+  function setView(view) {
+    workspace.dataset.view = view;
+    syncView();
+  }
+
+  for (const [view, button] of Object.entries(viewButtons)) {
+    button.addEventListener('click', () => {
+      ++intent;
+      setView(view);
+    });
+  }
+  compact.addEventListener('change', syncView);
+
+  function renderTrace(run) {
+    const target = $('trace');
+    target.replaceChildren();
+    target.scrollTop = 0;
+    $('actionBadge').textContent = run ? run.action || 'Không có Action' : 'Chưa chạy';
+    $('traceActionBadge').textContent = $('actionBadge').textContent;
+    $('traceActionBadge').hidden = !run;
+    if (run?.reason) {
+      const reason = element('section', 'step open llm');
+      const heading = element('div', 'stepHead');
+      heading.append(element('b', '', 'Lý do chọn Action'));
+      reason.append(heading, element('div', 'stepBody', run.reason));
+      target.append(reason);
+    }
+    const steps = run?.steps || [];
+    $('expandAll').disabled = steps.length === 0;
+    if (!steps.length) {
+      target.append(element('div', 'empty', run ? 'Lượt này chưa có trace.' : 'Gửi tin nhắn hoặc chọn phản hồi cũ để xem trace.'));
+      return;
+    }
+    steps.forEach((step, index) => {
+      const type = step.type === 'llm' ? 'llm' : 'tool';
+      const box = element('details', `step ${type}`);
+      box.open = index === 0;
+      const heading = element('summary', 'stepHead');
+      heading.append(element('b', '', `${step.order ?? index + 1}. ${step.name || 'step'}`),
+        element('span', 'badge', String(step.type || 'step').toUpperCase()));
+      const body = element('div', 'stepBody');
+      if (step.prompt) {
+        body.append(element('div', 'label', `PROMPT ${step.prompt_name || ''}`), element('pre', '', step.prompt));
+      }
+      for (const [label, value] of [['INPUT', step.input], ['OUTPUT', step.output]]) {
+        body.append(element('div', 'label', label), element('pre', '', JSON.stringify(value ?? null, null, 2)));
+      }
+      if (step.error) body.append(element('div', 'label', 'LỖI'), element('pre', '', step.error));
+      box.append(heading, body);
+      target.append(box);
+    });
+  }
+
+  function messageTrace(item, runs) {
+    const run = runs.get(item.id);
+    const metadata = item.metadata;
+    if (!run && !metadata?.agent_trace?.length) return null;
+    const steps = run?.agent_run_steps?.length ? run.agent_run_steps.map(step => ({
+      order: step.step_order, type: step.step_type, name: step.name,
+      prompt_name: step.prompt_name, prompt: step.prompt_text, input: step.input_json,
+      output: step.output_json, error: step.error_message
+    })) : metadata?.agent_trace;
+    return {steps, action: run?.selected_action ?? metadata?.selected_action, reason: run?.reason_summary};
+  }
+
+  function appendMessage(target, session, item, run) {
+    const sender = {ai: 'Agent', customer: 'Người dùng', employee: 'Tư vấn viên'}[item.sender_type] || item.sender_type;
+    const bubble = element('article', `trace-msg ${item.sender_type}`);
+    const stamp = item.created_at ? `${sender} · ${fmtDate(item.created_at)}` : sender;
+    bubble.append(element('span', 'trace-meta', stamp), element('span', '', item.message));
+    if (run) {
+      const button = element('button', 'secondary', 'Xem trace');
+      button.type = 'button';
+      button.addEventListener('click', () => {
+        session.trace = run;
+        ++session.traceVersion;
+        renderTrace(run);
+        setView('details');
+        $('traceDetailsTitle').focus();
+      });
+      bubble.append(button);
+    }
+    target.append(bubble);
+  }
+
+  function scrollMessages() {
+    const target = $('messages');
+    scrollChatOnShow = target.getClientRects().length === 0;
+    if (!scrollChatOnShow) target.scrollTop = target.scrollHeight;
+  }
+
+  function renderMessages(session) {
+    const target = $('messages');
+    target.replaceChildren();
+    for (const item of session.messages || []) {
+      appendMessage(target, session, item, messageTrace(item, session.runs));
+    }
+    for (const turn of session.unsyncedTurns) {
+      appendMessage(target, session, {sender_type: 'customer', message: turn.question});
+      appendMessage(target, session, {sender_type: 'ai', message: turn.answer}, turn.trace);
+    }
+    if (!target.childElementCount && session.messages) {
+      target.append(element('div', 'empty', 'Chưa có tin nhắn.'));
+    }
+    scrollMessages();
+  }
+
+  function syncChat(session) {
+    $('reloadHistory').disabled = session.loading;
+    chatInput.disabled = false;
+    $('send').disabled = session.sending;
+    $('send').textContent = session.sending ? 'Đang gửi…' : 'Gửi';
+    showStatus('chatStatus', session.sending ? 'Đang chờ Agent phản hồi…' : session.sendError, Boolean(session.sendError));
+    const historyMessage = session.loading ? 'Đang tải lịch sử…' : session.historyError ||
+      (session.unsyncedTurns.length ? 'Lịch sử chưa hiển thị lượt vừa gửi. Có thể làm mới lịch sử để kiểm tra lại.' : '');
+    showStatus('historyStatus', historyMessage, Boolean(session.historyError) && !session.loading);
+    $('messages').setAttribute('aria-busy', String(session.loading));
+  }
+
+  async function loadHistory(session) {
+    const version = ++session.historyVersion;
+    session.loading = true;
+    if (selected === session) syncChat(session);
+    try {
+      const data = await requestJson(`/api/v1/test-users/${encodeURIComponent(session.id)}/history`);
+      if (version !== session.historyVersion) return;
+      if (!Array.isArray(data.messages)) throw new Error('Lịch sử tin nhắn không hợp lệ');
+      session.messages = data.messages;
+      session.runs = new Map((data.agent_runs || []).map(run => [run.assistant_message_id, run]));
+      // Chat omits message IDs. Reconcile with a new exchange using the linked question when available.
+      const byId = new Map(data.messages.map(item => [item.id, item]));
+      const available = [];
+      let previousQuestion;
+      for (const item of data.messages) {
+        if (item.sender_type === 'customer') previousQuestion = item.message;
+        if (item.sender_type === 'ai') {
+          const questionId = session.runs.get(item.id)?.user_message_id;
+          available.push({id: item.id, question: byId.get(questionId)?.message ?? previousQuestion, answer: item.message});
+        }
+      }
+      session.unsyncedTurns = session.unsyncedTurns.filter(turn => {
+        const index = available.findIndex(item => item.question === turn.question && item.answer === turn.answer && !turn.previousReplies.has(item.id));
+        if (index === -1) return true;
+        available.splice(index, 1);
+        return false;
+      });
+      session.historyError = '';
+      if (selected === session) renderMessages(session);
+    } catch (error) {
+      if (version === session.historyVersion) session.historyError = `Không tải được lịch sử. ${error.message}`;
+    } finally {
+      if (version === session.historyVersion) {
+        session.loading = false;
+        if (selected === session) syncChat(session);
+      }
+    }
+  }
+
+  function syncSelectedUser() {
+    $('users').querySelectorAll('.trace-user').forEach(button => {
+      const active = button.dataset.sessionId === selected?.id;
+      button.classList.toggle('active', active);
+      button.setAttribute('aria-current', String(active));
+    });
+  }
+
+  function selectUser(user) {
+    ++intent;
+    const id = user.messenger_id;
+    if (!sessions.has(id)) {
+      sessions.set(id, {
+        id, draft: '', messages: null, runs: new Map(), unsyncedTurns: [], trace: null,
+        traceVersion: 0, historyVersion: 0, loading: false, sending: false, historyError: '', sendError: ''
+      });
+    }
+    selected = sessions.get(id);
+    $('chatTitle').textContent = user.full_name;
+    chatInput.value = selected.draft;
+    setView('chat');
+    syncSelectedUser();
+    renderMessages(selected);
+    renderTrace(selected.trace);
+    loadHistory(selected);
+    if (compact.matches) viewButtons.chat.focus();
+  }
+
+  function renderUsers() {
+    const target = $('users');
+    const focusedId = document.activeElement?.dataset.sessionId;
+    target.replaceChildren();
+    const all = [...createdUsers.values(), ...users];
+    const company = $('traceCompanyFilter');
+    updateCompanyOptions(company, all.map(user => user.preferred_company));
+    const items = all.filter(user => (!company.value || companyKey(user.preferred_company) === company.value) &&
+      matchesSearch($('traceUserSearch').value, user.full_name, user.phone, user.messenger_id));
+    if (!items.length) target.append(element('div', 'empty', all.length
+      ? 'Không tìm thấy người dùng phù hợp.' : 'Chưa có người dùng giả lập.'));
+    for (const user of items) {
+      const button = element('button', 'trace-user secondary');
+      button.type = 'button';
+      button.dataset.sessionId = user.messenger_id;
+      button.append(element('b', '', user.full_name),
+        element('small', '', `${companyLabel(user.preferred_company) || 'chưa chọn công ty'} · ${user.messenger_id}`));
+      button.addEventListener('click', () => selectUser(user));
+      target.append(button);
+      if (user.messenger_id === focusedId) button.focus({preventScroll: true});
+    }
+    syncSelectedUser();
+  }
+
+  async function loadUsers() {
+    const version = ++usersVersion;
+    $('reloadUsers').disabled = true;
+    showStatus('usersStatus', 'Đang tải người dùng…');
+    try {
+      const data = await requestJson('/api/v1/test-users');
+      if (version !== usersVersion) return;
+      if (!Array.isArray(data)) throw new Error('Danh sách người dùng không hợp lệ');
+      users = data;
+      for (const user of users) createdUsers.delete(user.messenger_id);
+      renderUsers();
+      showStatus('usersStatus', '');
+    } catch (error) {
+      if (version === usersVersion) showStatus('usersStatus', `Không tải được người dùng. ${error.message}`, true);
+    } finally {
+      if (version === usersVersion) $('reloadUsers').disabled = false;
+    }
+  }
+
+  $('createForm').addEventListener('submit', async event => {
+    event.preventDefault();
+    const button = $('createTestUser');
+    if (button.disabled) return;
+    const fields = [$('fullName'), $('phone'), $('company')];
+    const values = fields.map(field => field.value);
+    const [name, phone, company] = values.map(value => value.trim());
+    if (!name) {
+      showStatus('createStatus', 'Nhập họ tên người dùng.', true);
+      fields[0].focus();
+      return;
+    }
+    const originalIntent = intent;
+    button.disabled = true;
+    showStatus('createStatus', 'Đang tạo người dùng…');
+    try {
+      const user = await requestJson('/api/v1/test-users', {full_name: name, phone: phone || null, preferred_company: company || null});
+      if (!user.messenger_id) throw new Error('API không trả mã người dùng');
+      if (fields.every((field, index) => field.value === values[index])) $('createForm').reset();
+      if (!users.some(item => item.messenger_id === user.messenger_id)) createdUsers.set(user.messenger_id, user);
+      renderUsers();
+      showStatus('createStatus', `Đã tạo ${user.full_name}.`);
+      if (originalIntent === intent) selectUser(user);
+      loadUsers();
+    } catch (error) {
+      showStatus('createStatus', `Không xác nhận được việc tạo người dùng. ${error.message}`, true);
+    } finally {
+      button.disabled = false;
+    }
+  });
+
+  chatInput.addEventListener('input', () => {
+    if (selected) selected.draft = chatInput.value;
+  });
+  $('chatForm').addEventListener('submit', async event => {
+    event.preventDefault();
+    const session = selected;
+    if (!session || session.sending) return;
+    const draft = chatInput.value;
+    const question = draft.trim();
+    if (!question) {
+      session.sendError = 'Nhập câu hỏi thử nghiệm.';
+      syncChat(session);
+      chatInput.focus();
+      return;
+    }
+    session.draft = draft;
+    session.sending = true;
+    session.sendError = '';
+    const traceVersion = session.traceVersion;
+    const previousReplies = new Set((session.messages || []).filter(item => item.sender_type === 'ai').map(item => item.id));
+    syncChat(session);
+    try {
+      const data = await requestJson('/api/v1/chat', {message: question, session_id: session.id});
+      if (data.session_id !== session.id || typeof data.message !== 'string') throw new Error('Phản hồi không khớp với phiên thử nghiệm');
+      const trace = {steps: data.execution_trace, action: data.selected_action, reason: data.reason_summary};
+      session.unsyncedTurns.push({question, answer: data.message, trace, previousReplies});
+      if (session.traceVersion === traceVersion) {
+        session.trace = trace;
+        if (selected === session) renderTrace(trace);
+      }
+      if (session.draft === draft) {
+        session.draft = '';
+        if (selected === session) chatInput.value = '';
+      }
+      if (selected === session) renderMessages(session);
+      loadHistory(session);
+    } catch (error) {
+      session.sendError = `Chưa xác nhận được phản hồi của Agent. ${error.message}`;
+    } finally {
+      session.sending = false;
+      if (selected === session) syncChat(session);
+    }
+  });
+
+  $('traceUserSearch').addEventListener('input', renderUsers);
+  $('traceCompanyFilter').addEventListener('change', renderUsers);
+  $('reloadUsers').addEventListener('click', loadUsers);
+  $('reloadHistory').addEventListener('click', () => loadHistory(selected));
+  $('expandAll').addEventListener('click', () => $('trace').querySelectorAll('details').forEach(step => { step.open = true; }));
+  syncView();
+  watchCompanyCatalog(() => {
+    updateCompanyOptions($('company'), ['needs_advice', 'other']);
+    renderUsers();
+  }, $('traceCatalogStatus'));
+  loadUsers();
+})();
+</script>
+</body></html>

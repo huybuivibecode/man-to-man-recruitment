@@ -30,6 +30,16 @@ class KnowledgeIngestionService:
     def _sync_recruitment_scope(self, first: DocumentChunk) -> dict[str, str | None]:
         """Tạo liên kết city → company → job cho JD; bỏ qua tài liệu không phải JD."""
         metadata = first.metadata
+        if metadata.get("updated_by") and metadata.get("upload_scope"):
+            company = self.recruitment.get_company(first.company) if self.recruitment and first.company != "all" else None
+            if first.company != "all" and (not company or str(company["id"]) != metadata.get("company_id")):
+                raise ValueError("Tài liệu cập nhật từ web cần thuộc một công ty trong danh mục")
+            return {
+                "scope_type": "company" if company else "global",
+                "company_id": str(company["id"]) if company else None,
+                "location_id": None,
+                "job_opening_id": None,
+            }
         if not self.recruitment or first.document_type != "job_description":
             return {"scope_type": "company", "company_id": None,
                     "location_id": None, "job_opening_id": None}

@@ -4,65 +4,491 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Knowledge Base · Man To Man</title>
-  <link rel="stylesheet" href="app.css?v=saas-7">
+  <link rel="stylesheet" href="app.css?v=mtm-1">
+  <link rel="stylesheet" href="workspace.css?v=mtm-1">
+  <style>
+    .knowledge-page .knowledge-jump { display: none; }
+    .knowledge-page .knowledge-card, .knowledge-page .knowledge-side,
+    .knowledge-page .form-grid > label { min-width: 0; }
+    .knowledge-page .dropzone { position: relative; overflow-wrap: anywhere; }
+    .knowledge-page #sourceFile { position: absolute; width: 1px; height: 1px; padding: 0; opacity: 0; }
+    .knowledge-page .dropzone:focus-within { outline: 2px solid var(--saas-blue); outline-offset: 3px; }
+    .knowledge-page .job-status.queued, .knowledge-page .job-status.paused { background: #fff4e5; color: #8a4507; }
+    .knowledge-page .phase-list li.failed { background: #fef3f2; color: #b42318; }
+    .knowledge-page .phase-list li.failed i { background: #b42318; }
+    .knowledge-page #retryJobButton { margin-bottom: 8px; }
+    .knowledge-page #jobProgressLink { display: inline-block; margin-top: 12px; color: var(--ink); }
+    .knowledge-page #progressMessage, .knowledge-page #documentStatus { overflow-wrap: anywhere; }
+    .knowledge-page #documentStatus { padding: 8px 0; }
+    .document-row .document-actions { display: grid; justify-items: end; gap: 6px; }
+    .document-row .document-actions button { padding: 5px 9px; color: var(--accent-ink); background: var(--accent-soft); font-size: 12px; }
+    .chunk-dialog {
+      width: min(740px, calc(100% - 32px));
+      max-height: calc(100dvh - 32px);
+      padding: 0;
+      overflow: auto;
+      overscroll-behavior: contain;
+      background: var(--panel);
+      color: var(--ink);
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      box-shadow: var(--shadow);
+    }
+    .chunk-dialog::backdrop { background: rgb(12 32 35 / 48%); }
+    .chunk-dialog header, .chunk-dialog footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 20px; }
+    .chunk-dialog header { position: sticky; top: 0; background: var(--panel); border-bottom: 1px solid var(--line); }
+    .chunk-dialog h2 { margin: 0; font-size: clamp(16px, 3vw, 22px); overflow-wrap: anywhere; }
+    .chunk-dialog header p { margin: 4px 0 0; color: var(--muted); font-size: 12px; }
+    .chunk-dialog header button { flex: none; }
+    .chunk-list { display: grid; gap: 8px; padding: 14px 20px; }
+    .chunk-list:empty { display: none; }
+    .chunk-list details { background: var(--bg); border: 1px solid var(--line); border-radius: 10px; }
+    .chunk-list summary { padding: 12px; cursor: pointer; font-weight: 650; overflow-wrap: anywhere; }
+    .chunk-list pre { margin: 0; padding: 0 12px 12px; font: inherit; font-size: 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .chunk-list code { display: block; padding: 0 12px 12px; color: var(--muted); overflow-wrap: anywhere; }
+    .chunk-dialog > p { margin: 12px 20px 0; color: var(--muted); }
+    .chunk-dialog > button { margin: 12px 20px; }
+    .chunk-dialog footer { border-top: 1px solid var(--line); }
+    .chunk-dialog footer[hidden] { display: none; }
+    @media (max-width: 760px) {
+      .knowledge-page .knowledge-jump { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 14px; }
+      .knowledge-page .knowledge-jump a { padding: 9px 12px; border: 1px solid var(--line); border-radius: 8px; color: var(--ink); background: var(--panel); text-decoration: none; }
+      .knowledge-page .knowledge-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+      .knowledge-page .knowledge-stats article { padding: 10px 8px; }
+      .knowledge-page .knowledge-stats small { display: none; }
+      .knowledge-page .knowledge-stats b { font-size: 18px; }
+      .knowledge-page .knowledge-card { padding: 16px; }
+      .knowledge-page .document-row { grid-template-columns: 36px minmax(0, 1fr); gap: 4px 10px; }
+      .knowledge-page .document-row strong, .knowledge-page .document-row small { white-space: normal; overflow-wrap: anywhere; }
+      .knowledge-page .document-row .document-actions { grid-column: 2; justify-items: start; grid-auto-flow: column; align-items: center; justify-content: start; }
+      .knowledge-page .knowledge-notice { inset: auto 12px 12px; }
+    }
+  </style>
 </head>
-<body class="knowledge-page">
-<header class="topbar"><div class="brand"><span>Man To Man</span><small>Recruitment OS</small></div><nav class="nav" aria-label="Điều hướng chính"><a href="messenger.html?v=saas-7">Tin nhắn</a><a href="consultant-v2.html?v=saas-7">Tư vấn viên</a><a href="candidate.html?v=saas-7">Ứng viên</a><a href="email.html?v=saas-7">Email</a><a class="active" href="knowledge.html?v=saas-7">Knowledge</a><a href="trace.html?v=saas-7">Trace Lab</a></nav><div class="workspace-account"><span class="account-status"></span><div><b>Recruitment team</b><small>Quản trị tri thức RAG</small></div><span class="account-avatar">KB</span></div></header>
+<body class="knowledge-page mtm-workspace">
+<header class="workspace-rail"></header>
 
 <main class="knowledge-shell">
   <section class="knowledge-hero">
     <div><span class="eyebrow">KNOWLEDGE OPERATIONS</span><h1>Cập nhật kiến thức cho Agent</h1><p>Tài liệu được chia chunk, tạo embedding Gemini và đồng bộ vào Supabase Vector Database.</p></div>
-    <div class="pipeline" aria-label="Quy trình xử lý"><span>01 · Tài liệu</span><i>→</i><span>02 · Chunk</span><i>→</i><span>03 · Embedding</span><i>→</i><span>04 · RAG</span></div>
+    <div class="pipeline" aria-label="Quy trình xử lý"><span>Tài liệu</span><i>→</i><span>Chia đoạn</span><i>→</i><span>Embedding</span><i>→</i><span>Kho RAG</span></div>
   </section>
 
   <section class="knowledge-stats">
-    <article><span>Tài liệu đang dùng</span><b id="documentCount">—</b><small>Knowledge documents</small></article>
-    <article><span>Tổng số chunk</span><b id="chunkCount">—</b><small>Vector 768 chiều</small></article>
-    <article><span>Lần cập nhật gần nhất</span><b id="lastUpdated">—</b><small>Đồng bộ tự động</small></article>
+    <article><span>Tài liệu trong kho</span><b id="documentCount">—</b></article>
+    <article><span>Tổng số đoạn</span><b id="chunkCount">—</b></article>
+    <article><span>Lần cập nhật gần nhất</span><b id="lastUpdated">—</b></article>
   </section>
 
-  <div id="notice" class="knowledge-notice" hidden></div>
+  <nav class="knowledge-jump" aria-label="Điều hướng kho tri thức">
+    <a href="#knowledgeForm">Soạn tài liệu</a>
+    <a href="#knowledgeProgress">Tiến trình</a>
+    <a href="#knowledgeLibrary">Kho tri thức</a>
+  </nav>
+  <div id="notice" class="knowledge-notice" role="status" hidden></div>
   <section class="knowledge-grid">
-    <form id="knowledgeForm" class="knowledge-card editor-card">
+    <form id="knowledgeForm" class="knowledge-card editor-card" tabindex="-1">
       <div class="card-heading"><div><span class="step-index">01</span><h2>Thêm hoặc cập nhật tài liệu</h2></div><span class="secure-badge">Nội bộ</span></div>
       <div class="form-grid">
         <label class="span-2">Tên tài liệu<input id="title" required minlength="3" maxlength="255" placeholder="Ví dụ: Chính sách thưởng Murata 2026"></label>
-        <label>Công ty<select id="company"><option value="all">Dùng chung</option><option value="murata">Murata</option><option value="daiwa">Daiwa</option></select></label>
-        <label>Loại tài liệu<select id="documentType"><option value="job_description">Mô tả công việc</option><option value="salary">Lương và phúc lợi</option><option value="faq">Câu hỏi thường gặp</option><option value="process">Quy trình tuyển dụng</option><option value="general">Thông tin chung</option></select></label>
-        <label class="span-2">Nhân viên cập nhật<input id="actorName" required value="Nhân viên tuyển dụng"></label>
+        <label>Công ty<select id="company"><option value="all">Dùng chung</option></select></label>
+        <p id="knowledgeCatalogStatus" class="company-feedback span-2" role="status" hidden></p><label>Loại tài liệu<select id="documentType"><option value="job_description">Mô tả công việc</option><option value="salary">Lương và phúc lợi</option><option value="faq">Câu hỏi thường gặp</option><option value="process">Quy trình tuyển dụng</option><option value="general">Thông tin chung</option></select></label>
+        <label class="span-2">Nhân viên cập nhật<input id="actorName" readonly value="Tài khoản đang đăng nhập"></label>
       </div>
-      <label class="dropzone" id="dropzone"><input id="sourceFile" type="file" accept=".md,.txt,text/markdown,text/plain" hidden><span class="upload-icon">↑</span><strong>Chọn file Markdown hoặc TXT</strong><small>Kéo thả file vào đây, hoặc bấm để chọn. Nội dung sẽ được đưa vào trình soạn thảo.</small><em id="fileName">Chưa chọn file</em></label>
-      <label class="content-label">Nội dung tri thức<textarea id="content" required minlength="20" rows="13" placeholder="# Tiêu đề&#10;&#10;## Nội dung&#10;Viết thông tin chính xác để Agent sử dụng khi tư vấn..."></textarea><span><b id="charCount">0</b> ký tự · Nên chia nội dung bằng tiêu đề ##</span></label>
+      <label class="dropzone" id="dropzone"><input id="sourceFile" type="file" accept=".md,.txt,text/markdown,text/plain" aria-label="Chọn file Markdown hoặc TXT"><span class="upload-icon" aria-hidden="true">↑</span><strong>Chọn file Markdown hoặc TXT</strong><small>Kéo thả file vào đây, hoặc bấm để chọn. Nội dung sẽ được đưa vào trình soạn thảo.</small><em id="fileName">Chưa chọn file</em></label>
+      <label class="content-label">Nội dung tri thức<textarea id="content" required minlength="20" maxlength="500000" rows="13" placeholder="# Tiêu đề&#10;&#10;## Nội dung&#10;Viết thông tin chính xác để Agent sử dụng khi tư vấn..."></textarea><span><b id="charCount">0</b> ký tự · Nên chia nội dung bằng tiêu đề ##</span></label>
+      <p id="submitStatus" class="error-text" role="alert" hidden></p>
       <button id="submitButton" class="knowledge-submit" type="submit"><span>Tiến hành chunk & embedding</span><small>Agent chỉ dùng dữ liệu sau khi hoàn tất</small></button>
+      <a id="jobProgressLink" href="#knowledgeProgress" hidden>Xem tiến trình xử lý</a>
     </form>
 
     <aside class="knowledge-side">
-      <section class="knowledge-card progress-card">
+      <section id="knowledgeProgress" class="knowledge-card progress-card" tabindex="-1">
         <div class="card-heading"><div><span class="step-index">02</span><h2>Tiến trình xử lý</h2></div><span id="jobStatus" class="job-status idle">Sẵn sàng</span></div>
-        <div class="progress-orbit"><div class="progress-value" id="progressValue">0%</div><svg viewBox="0 0 120 120"><circle class="track" cx="60" cy="60" r="52"/><circle id="progressCircle" class="value" cx="60" cy="60" r="52"/></svg></div>
-        <div class="progress-copy"><strong id="progressTitle">Chưa có tác vụ</strong><p id="progressMessage">Tải tài liệu lên để bắt đầu cập nhật Knowledge Base.</p></div>
+        <div id="jobProgress" class="progress-orbit" role="progressbar" aria-label="Tiến trình xử lý tài liệu" aria-valuenow="0"><div class="progress-value" id="progressValue">0%</div><svg viewBox="0 0 120 120" aria-hidden="true"><circle class="track" cx="60" cy="60" r="52"/><circle id="progressCircle" class="value" cx="60" cy="60" r="52"/></svg></div>
+        <div class="progress-copy" role="status"><strong id="progressTitle">Chưa có tác vụ</strong><p id="progressMessage">Tải tài liệu lên để bắt đầu cập nhật Knowledge Base.</p></div>
+        <button id="retryJobButton" type="button" class="secondary" hidden>Kiểm tra lại tiến trình</button>
         <ol class="phase-list" id="phaseList"><li data-phase="chunking"><i></i><span>Chia tài liệu theo cấu trúc</span></li><li data-phase="embedding"><i></i><span>Tạo embedding từng chunk</span></li><li data-phase="database"><i></i><span>Lưu Supabase Vector Database</span></li><li data-phase="completed"><i></i><span>Sẵn sàng cho RAG</span></li></ol>
       </section>
 
-      <section class="knowledge-card library-card">
-        <div class="card-heading"><div><span class="step-index">03</span><h2>Kho tri thức hiện tại</h2></div><button id="refreshButton" type="button" class="icon-refresh" aria-label="Làm mới">↻</button></div>
+      <section id="knowledgeLibrary" class="knowledge-card library-card" tabindex="-1">
+        <div class="card-heading"><div><span class="step-index">03</span><h2>Kho tri thức hiện tại</h2></div><button id="refreshButton" type="button" class="icon-refresh" aria-label="Làm mới kho tri thức">↻</button></div>
+        <div class="page-filters knowledge-filters">
+          <input id="documentSearch" type="search" aria-label="Tìm tài liệu" placeholder="Tìm theo tên tài liệu">
+          <select id="documentCompanyFilter" aria-label="Lọc công ty trong kho tri thức"><option value="">Tất cả công ty</option></select>
+          <select id="documentTypeFilter" aria-label="Lọc loại tài liệu"><option value="">Tất cả loại tài liệu</option></select>
+        </div>
+        <div id="documentStatus" class="loading-row" role="status" hidden></div>
         <div id="documentList" class="document-list"><div class="loading-row">Đang tải tài liệu…</div></div>
       </section>
     </aside>
   </section>
 </main>
-<script src="ui-common.js?v=saas-7"></script>
+<dialog id="chunkDialog" class="chunk-dialog" aria-labelledby="chunkHeading">
+  <header>
+    <div><h2 id="chunkHeading"></h2><p>Các đoạn đã lưu trong kho RAG</p></div>
+    <form method="dialog"><button type="submit" class="secondary" autofocus>Đóng</button></form>
+  </header>
+  <p id="chunkStatus" role="status"></p>
+  <button id="chunkRetry" type="button" class="secondary" hidden>Thử lại</button>
+  <div id="chunkList" class="chunk-list"></div>
+  <footer id="chunkPagination" hidden>
+    <button id="chunkPrevious" type="button" class="secondary">Trang trước</button>
+    <button id="chunkNext" type="button" class="secondary">Trang sau</button>
+  </footer>
+</dialog>
+<script src="ui-common.js?v=mtm-1"></script>
 <script>
-const form=document.getElementById('knowledgeForm'),fileInput=document.getElementById('sourceFile'),dropzone=document.getElementById('dropzone'),content=document.getElementById('content');
-let activeJob=null,pollTimer=null;
-function notify(message,type='success'){const node=document.getElementById('notice');node.hidden=false;node.className=`knowledge-notice ${type}`;node.textContent=message;setTimeout(()=>node.hidden=true,6000)}
-function setFile(file){if(!file)return;if(!/\.(md|txt)$/i.test(file.name)){notify('Chỉ hỗ trợ file .md hoặc .txt','error');return}const reader=new FileReader();reader.onload=()=>{content.value=reader.result;document.getElementById('fileName').textContent=file.name;document.getElementById('title').value||=(file.name.replace(/\.(md|txt)$/i,'').replace(/[-_]/g,' '));updateChars()};reader.readAsText(file)}
-fileInput.onchange=()=>setFile(fileInput.files[0]);['dragenter','dragover'].forEach(name=>dropzone.addEventListener(name,event=>{event.preventDefault();dropzone.classList.add('dragging')}));['dragleave','drop'].forEach(name=>dropzone.addEventListener(name,event=>{event.preventDefault();dropzone.classList.remove('dragging')}));dropzone.addEventListener('drop',event=>setFile(event.dataTransfer.files[0]));
-function updateChars(){document.getElementById('charCount').textContent=new Intl.NumberFormat('vi-VN').format(content.value.length)}content.addEventListener('input',updateChars);
-async function loadDocuments(){try{const data=await api('/api/v1/knowledge/documents');const items=data.items||[],chunks=items.reduce((sum,item)=>sum+(item.chunk_count||0),0);document.getElementById('documentCount').textContent=items.length;document.getElementById('chunkCount').textContent=chunks;document.getElementById('lastUpdated').textContent=items[0]?.updated_at?new Intl.DateTimeFormat('vi-VN',{day:'2-digit',month:'2-digit'}).format(new Date(items[0].updated_at)):'—';document.getElementById('documentList').innerHTML=items.length?items.map(item=>`<article class="document-row"><span class="doc-mark">${esc((item.company||'A').slice(0,1).toUpperCase())}</span><div><strong>${esc(item.title)}</strong><small>${esc(item.company)} · ${esc(item.document_type)} · ${item.chunk_count||0} chunk</small></div><time>${fmtDate(item.updated_at)}</time></article>`).join(''):'<div class="loading-row">Kho tri thức đang trống.</div>'}catch(error){document.getElementById('documentList').innerHTML=`<div class="loading-row error-text">${esc(error.message)}</div>`}}
-function renderJob(job){const percent=job.progress||0,status=document.getElementById('jobStatus');document.getElementById('progressValue').textContent=`${percent}%`;document.getElementById('progressCircle').style.strokeDashoffset=327-(327*percent/100);document.getElementById('progressTitle').textContent=job.title||'Đang xử lý';document.getElementById('progressMessage').textContent=job.error||job.message||'';status.textContent=job.status==='completed'?'Hoàn tất':job.status==='failed'?'Có lỗi':'Đang xử lý';status.className=`job-status ${job.status}`;const phases=['chunking','embedding','database','completed'],current=Math.max(0,phases.indexOf(job.phase));document.querySelectorAll('#phaseList li').forEach((node,index)=>{node.classList.toggle('active',index===current);node.classList.toggle('done',index<current||job.status==='completed')});if(job.status==='completed'||job.status==='failed'){clearInterval(pollTimer);pollTimer=null;document.getElementById('submitButton').disabled=false;if(job.status==='completed'){notify('Tài liệu đã được embedding và sẵn sàng cho Agent.');loadDocuments()}else notify(job.error||'Không thể cập nhật Knowledge Base.','error')}}
-async function pollJob(){if(!activeJob)return;try{renderJob(await api(`/api/v1/knowledge/jobs/${activeJob}`))}catch(error){notify(error.message,'error')}}
-form.addEventListener('submit',async event=>{event.preventDefault();const button=document.getElementById('submitButton');button.disabled=true;try{const result=await api('/api/v1/knowledge/documents',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({title:document.getElementById('title').value,company:document.getElementById('company').value,document_type:document.getElementById('documentType').value,actor_name:document.getElementById('actorName').value,source_name:fileInput.files[0]?.name||null,content:content.value})});activeJob=result.job_id;await pollJob();pollTimer=setInterval(pollJob,900)}catch(error){button.disabled=false;notify(error.message,'error')}});
-document.getElementById('refreshButton').onclick=loadDocuments;loadDocuments();
+(() => {
+  const $ = id => document.getElementById(id);
+  const form = $('knowledgeForm');
+  const fileInput = $('sourceFile');
+  const dropzone = $('dropzone');
+  const content = $('content');
+  const title = $('title');
+  const refreshButton = $('refreshButton');
+  const retryJobButton = $('retryJobButton');
+  const phases = [...document.querySelectorAll('#phaseList li')];
+  const numberFormat = new Intl.NumberFormat('vi-VN');
+  const jobLabels = {queued: 'Đang chờ', running: 'Đang xử lý', completed: 'Hoàn tất', failed: 'Có lỗi', paused: 'Gián đoạn'};
+  let sourceName = null;
+  let fileVersion = 0;
+  let readingFile = false;
+  let submitting = false;
+  let activeJob = null;
+  let noticeTimer;
+  let documentVersion = 0;
+  let documents = null;
+  let chunkView;
+  const chunkPageSize = 12;
+  const documentLabels = new Map([...$('documentType').options].map(option => [option.value, option.text]));
+  const documentTypeLabel = value => documentLabels.get(value) || value;
+
+  async function requestJson(url, payload) {
+    const options = payload ? {
+      method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(payload)
+    } : {cache: 'no-store'};
+    const response = await fetch(url, {...options, signal: AbortSignal.timeout(15000)});
+    if (response.status === 401) {
+      location.replace(`/ui/login.html?next=${encodeURIComponent(location.pathname + location.search)}`);
+      throw new Error('Phiên đăng nhập đã hết hạn');
+    }
+    const data = await response.json().catch(() => null);
+    if (!response.ok) {
+      const detail = data?.detail;
+      const message = Array.isArray(detail) ? detail.map(issue => issue.msg).join(' · ') : detail;
+      const error = new Error(message || `HTTP ${response.status}`);
+      error.status = response.status;
+      throw error;
+    }
+    if (data === null) throw new Error('API trả dữ liệu không hợp lệ');
+    return data;
+  }
+
+  function notify(message, type = 'success') {
+    const notice = $('notice');
+    clearTimeout(noticeTimer);
+    notice.className = `knowledge-notice ${type}`;
+    notice.hidden = false;
+    notice.textContent = message;
+    noticeTimer = setTimeout(() => { notice.hidden = true; }, 6000);
+  }
+
+  function syncSubmit() {
+    const button = $('submitButton');
+    button.disabled = readingFile || submitting || Boolean(activeJob);
+    button.firstElementChild.textContent = readingFile ? 'Đang đọc file…' : submitting ? 'Đang gửi tài liệu…' :
+      activeJob ? 'Đang theo dõi tiến trình' : 'Tiến hành chunk & embedding';
+  }
+
+  function updateChars() {
+    $('charCount').textContent = numberFormat.format(content.value.length);
+  }
+
+  async function setFile(file) {
+    if (!file) return;
+    const version = ++fileVersion;
+    readingFile = /\.(md|txt)$/i.test(file.name) && file.name.length <= 255;
+    syncSubmit();
+    if (!readingFile) {
+      notify('Chọn file .md hoặc .txt có tên tối đa 255 ký tự.', 'error');
+      return;
+    }
+    try {
+      if (file.size > content.maxLength * 4 + 3) throw new Error('Nội dung file vượt quá 500.000 ký tự.');
+      const text = await file.text();
+      if (version !== fileVersion) return;
+      if (text.length > content.maxLength) throw new Error('Nội dung file vượt quá 500.000 ký tự.');
+      content.value = text;
+      sourceName = file.name;
+      $('fileName').textContent = sourceName;
+      if (!title.value.trim()) title.value = file.name.replace(/\.(md|txt)$/i, '').replace(/[-_]/g, ' ').trim();
+      updateChars();
+    } catch (error) {
+      if (version === fileVersion) notify(error.message || 'Không đọc được file đã chọn.', 'error');
+    } finally {
+      if (version === fileVersion) {
+        readingFile = false;
+        syncSubmit();
+      }
+    }
+  }
+
+  fileInput.addEventListener('change', () => {
+    setFile(fileInput.files[0]);
+    fileInput.value = '';
+  });
+  for (const name of ['dragenter', 'dragover', 'dragleave', 'drop']) {
+    dropzone.addEventListener(name, event => {
+      event.preventDefault();
+      dropzone.classList.toggle('dragging', name === 'dragenter' || name === 'dragover');
+      if (name === 'drop') setFile(event.dataTransfer.files[0]);
+    });
+  }
+  content.addEventListener('input', () => {
+    if (readingFile) {
+      ++fileVersion;
+      readingFile = false;
+      syncSubmit();
+    }
+    updateChars();
+  });
+
+  function renderDocuments() {
+    if (documents === null) return;
+    updateCompanyOptions($('documentCompanyFilter'), documents.map(item => item.company));
+    const company = $('documentCompanyFilter').value;
+    const type = $('documentTypeFilter').value;
+    const visible = documents.filter(item => (!company || companyKey(item.company) === company) &&
+      (!type || item.document_type === type) && matchesSearch($('documentSearch').value, item.title, item.file_path));
+    $('documentList').innerHTML = visible.length ? visible.map(item => `
+      <article class="document-row">
+        <span class="doc-mark" aria-hidden="true">${esc((item.company || 'A').slice(0, 1).toUpperCase())}</span>
+        <div><strong>${esc(item.title)}</strong><small>${esc(companyLabel(item.company))} · ${esc(documentTypeLabel(item.document_type))} · ${esc(item.chunk_count ?? 0)} đoạn</small></div>
+        <div class="document-actions">
+          <time>${esc(fmtDate(item.updated_at))}</time>
+          <button type="button" class="secondary" data-document-id="${esc(item.id)}" aria-haspopup="dialog"
+                  aria-label="Xem chunk của ${esc(item.title)}">Xem chunk</button>
+        </div>
+      </article>`).join('') : `<div class="loading-row">${documents.length ? 'Không tìm thấy tài liệu phù hợp.' : 'Kho tri thức đang trống.'}</div>`;
+  }
+
+  async function loadChunkPage(view, offset) {
+    chunkView = { id: view.id, offset };
+    const request = chunkView;
+    const list = $('chunkList');
+    const status = $('chunkStatus');
+    list.replaceChildren();
+    $('chunkDialog').scrollTop = 0;
+    list.setAttribute('aria-busy', 'true');
+    status.textContent = 'Đang tải các đoạn…';
+    $('chunkPagination').hidden = true;
+    $('chunkRetry').hidden = true;
+    try {
+      const params = new URLSearchParams({ offset, limit: chunkPageSize });
+      const {items, total} = await api('/api/v1/knowledge/documents/' + encodeURIComponent(view.id) + '/chunks?' + params, {
+        cache: 'no-store', signal: AbortSignal.timeout(15000),
+      });
+      if (request !== chunkView) return;
+      if (!Array.isArray(items) || !Number.isInteger(total)) throw new Error('Dữ liệu chunk không hợp lệ');
+      if (offset && offset >= total) {
+        void loadChunkPage(request, 0);
+        return;
+      }
+      list.replaceChildren(...items.map((item, index) => {
+        const section = document.createElement('details');
+        section.open = index === 0;
+        const label = document.createElement('summary');
+        label.textContent = 'Chunk ' + (offset + index + 1) + (item.section_title ? ' · ' + item.section_title : '');
+        const body = document.createElement('pre');
+        body.textContent = item.chunk_content;
+        const code = document.createElement('code');
+        code.textContent = item.chunk_id;
+        section.append(label, body, code);
+        return section;
+      }));
+      status.textContent = total
+        ? 'Đang xem ' + (offset + 1) + '–' + (offset + items.length) + ' / ' + total + ' chunk'
+        : 'Tài liệu này chưa có chunk.';
+      $('chunkPagination').hidden = total <= chunkPageSize;
+      $('chunkPrevious').disabled = offset === 0;
+      $('chunkNext').disabled = offset + items.length >= total;
+    } catch (error) {
+      if (request !== chunkView) return;
+      status.textContent = 'Không tải được chunk. ' + error.message;
+      $('chunkRetry').hidden = false;
+    } finally {
+      if (request === chunkView) list.removeAttribute('aria-busy');
+    }
+  }
+
+  $('documentList').addEventListener('click', event => {
+    const action = event.target.closest('[data-document-id]');
+    if (!action) return;
+    const doc = documents.find(item => String(item.id) === action.dataset.documentId);
+    if (!doc) return;
+    $('chunkHeading').textContent = doc.title;
+    $('chunkDialog').showModal();
+    void loadChunkPage({ id: doc.id }, 0);
+  });
+  $('chunkDialog').addEventListener('close', () => { chunkView = null; });
+  $('chunkRetry').onclick = () => loadChunkPage(chunkView, chunkView.offset);
+  $('chunkPrevious').onclick = () => loadChunkPage(chunkView, chunkView.offset - chunkPageSize);
+  $('chunkNext').onclick = () => loadChunkPage(chunkView, chunkView.offset + chunkPageSize);
+
+  async function loadDocuments() {
+    const version = ++documentVersion;
+    const list = $('documentList');
+    const status = $('documentStatus');
+    refreshButton.disabled = true;
+    list.setAttribute('aria-busy', 'true');
+    status.hidden = false;
+    status.classList.remove('error-text');
+    status.textContent = 'Đang tải kho tri thức…';
+    try {
+      const {items} = await api('/api/v1/knowledge/documents', {cache: 'no-store', signal: AbortSignal.timeout(15000)});
+      if (version !== documentVersion) return;
+      if (!Array.isArray(items)) throw new Error('Danh sách tài liệu không hợp lệ');
+      $('documentCount').textContent = numberFormat.format(items.length);
+      $('chunkCount').textContent = numberFormat.format(items.reduce((sum, item) => sum + (item.chunk_count ?? 0), 0));
+      $('lastUpdated').textContent = fmtDate(items[0]?.updated_at) || '—';
+      documents = items;
+      updateFilterOptions($('documentTypeFilter'), items.map(item => item.document_type), documentTypeLabel);
+      renderDocuments();
+      status.hidden = true;
+    } catch (error) {
+      if (version !== documentVersion) return;
+      if (documents === null) list.replaceChildren();
+      status.classList.add('error-text');
+      status.textContent = `Không tải được kho tri thức. ${error.message}`;
+    } finally {
+      if (version === documentVersion) {
+        list.removeAttribute('aria-busy');
+        refreshButton.disabled = false;
+      }
+    }
+  }
+
+  function renderJob(job, previousPhase = 'queued') {
+    const percent = Math.min(100, Math.max(0, job.progress || 0));
+    const status = $('jobStatus');
+    const current = phases.findIndex(node => node.dataset.phase === (job.status === 'failed' ? previousPhase : job.phase));
+    $('progressValue').textContent = `${percent}%`;
+    $('jobProgress').setAttribute('aria-valuenow', percent);
+    $('progressCircle').style.strokeDashoffset = 327 * (1 - percent / 100);
+    $('progressTitle').textContent = job.title;
+    const chunks = job.total_chunks ? ` · ${job.processed_chunks}/${job.total_chunks} chunk` : '';
+    $('progressMessage').textContent = (job.error || job.message || '') + chunks;
+    status.className = `job-status ${job.status}`;
+    status.textContent = jobLabels[job.status];
+    phases.forEach((node, index) => {
+      node.classList.toggle('active', index === current && job.status === 'running');
+      node.classList.toggle('failed', index === current && job.status === 'failed');
+      node.classList.toggle('done', index < current || job.status === 'completed');
+    });
+  }
+
+  async function pollJob(job) {
+    if (job !== activeJob) return;
+    retryJobButton.hidden = true;
+    try {
+      const update = await requestJson(`/api/v1/knowledge/jobs/${encodeURIComponent(job.id)}`);
+      if (!['queued', 'running', 'completed', 'failed'].includes(update.status)) {
+        throw new Error('Trạng thái tiến trình không hợp lệ');
+      }
+      job.errors = 0;
+      const previous = job.snapshot;
+      const finished = update.status === 'completed' || update.status === 'failed';
+      if (finished || update.progress >= previous.progress) job.snapshot = update;
+      renderJob(job.snapshot, previous.phase);
+      if (finished) {
+        activeJob = null;
+        syncSubmit();
+        if (update.status === 'completed') {
+          notify('Tài liệu đã được embedding và sẵn sàng cho Agent.');
+          loadDocuments();
+        } else {
+          notify(update.error || 'Không thể cập nhật Knowledge Base.', 'error');
+        }
+        return;
+      }
+    } catch (error) {
+      const status = $('jobStatus');
+      status.className = 'job-status paused';
+      status.textContent = jobLabels.paused;
+      if (error.status === 404) {
+        $('progressMessage').textContent = 'Máy chủ không còn tiến trình này. Hãy kiểm tra kho tri thức trước khi gửi lại.';
+        activeJob = null;
+        syncSubmit();
+        loadDocuments();
+        return;
+      }
+      job.errors += 1;
+      $('progressMessage').textContent = job.errors >= 3
+        ? `Đã tạm dừng theo dõi. ${error.message}`
+        : `Chưa đọc được tiến trình. Đang thử lại… (${job.errors}/3)`;
+      if (job.errors >= 3) {
+        retryJobButton.hidden = false;
+        return;
+      }
+    }
+    // Schedule after the current request settles so polls never overlap.
+    setTimeout(() => pollJob(job), job.errors ? 1000 * 2 ** job.errors : 900);
+  }
+
+  retryJobButton.addEventListener('click', () => {
+    if (!activeJob) return;
+    activeJob.errors = 0;
+    $('progressMessage').textContent = 'Đang kiểm tra lại tiến trình…';
+    pollJob(activeJob);
+  });
+
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    if (submitting || activeJob || readingFile) return;
+    const status = $('submitStatus');
+    const payload = {
+      title: title.value.trim(), company: $('company').value, document_type: $('documentType').value,
+      source_name: sourceName, content: content.value.trim()
+    };
+    status.hidden = true;
+    if (payload.title.length < 3 || payload.content.length < 20) {
+      status.textContent = 'Tên cần ít nhất 3 ký tự và nội dung cần ít nhất 20 ký tự sau khi bỏ khoảng trắng ở hai đầu.';
+      status.hidden = false;
+      (payload.title.length < 3 ? title : content).focus();
+      return;
+    }
+    submitting = true;
+    syncSubmit();
+    try {
+      const result = await requestJson('/api/v1/knowledge/documents', payload);
+      if (typeof result.job_id !== 'string' || !result.job_id) throw new Error('API không trả mã tiến trình');
+      const snapshot = {status: 'queued', phase: 'queued', progress: 0, title: payload.title, message: 'Đang chờ xử lý'};
+      activeJob = {id: result.job_id, snapshot, errors: 0};
+      $('jobProgressLink').hidden = false;
+      renderJob(snapshot);
+      pollJob(activeJob);
+    } catch (error) {
+      status.textContent = error.status >= 400 && error.status < 500
+        ? `Không gửi được tài liệu. ${error.message}`
+        : `Chưa xác nhận được yêu cầu. Hãy kiểm tra kho tri thức trước khi gửi lại. ${error.message}`;
+      status.hidden = false;
+    } finally {
+      submitting = false;
+      syncSubmit();
+    }
+  });
+
+  refreshButton.addEventListener('click', loadDocuments);
+  $('documentSearch').addEventListener('input', renderDocuments);
+  $('documentCompanyFilter').onchange = $('documentTypeFilter').onchange = renderDocuments;
+  $('documentList').replaceChildren();
+  watchCompanyCatalog(() => {
+    updateCompanyOptions($('company'));
+    updateCompanyOptions($('documentCompanyFilter'));
+    renderDocuments();
+  }, $('knowledgeCatalogStatus'));
+  loadDocuments();
+})();
 </script>
 </body></html>

@@ -1,14 +1,68 @@
 <!doctype html>
-<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>CV ứng viên · Man To Man</title><script>if(location.protocol==='file:')location.replace('http://127.0.0.1:8000/ui/email.html'+location.search)</script><link rel="stylesheet" href="app.css?v=email-cv-2"></head>
-<body class="email-page"><header class="topbar"><div class="brand"><span>Man To Man</span><small>Recruitment OS</small></div><nav class="nav"><a href="messenger.html">Tin nhắn</a><a href="consultant-v2.html">Tư vấn viên</a><a href="candidate.html">Ứng viên</a><a class="active" href="email.html">Email & CV</a><a href="knowledge.html?v=saas-7">Knowledge</a><a href="trace.html">Trace Lab</a></nav><div class="workspace-account"><span class="account-status"></span><div><b>Recruitment team</b><small>Gmail · Supabase · R2</small></div><span class="account-avatar">MT</span></div></header>
-<main class="email-workspace"><section class="email-toolbar"><div><span class="eyebrow">CANDIDATE CV DATABASE</span><h1>CV ứng viên từ Email</h1><p>Chọn một CV để xem kỹ năng, học vấn và kinh nghiệm đã trích xuất.</p></div><button id="syncButton">Đồng bộ CV mới</button></section><section class="email-stats"><article><span>Tổng CV</span><b id="totalCv">0</b></article><article><span>Ứng viên</span><b id="totalCandidates">0</b></article><article><span>Phiên bản mới nhất</span><b id="latestVersion">—</b></article><article><span>Nguồn Email</span><b id="emailSources">0</b></article></section><div id="notice" class="email-notice" hidden></div><section class="email-grid"><aside class="email-list-panel"><div class="panel-heading"><b>Danh sách CV</b><span id="countLabel">0 CV</span></div><div id="cvList" class="email-list"><div class="empty">Đang tải dữ liệu…</div></div></aside><article id="cvDetail" class="email-detail"><div class="email-empty"><div>📄</div><h2>Chọn một CV ứng viên</h2><p>Thông tin chi tiết chỉ được tải sau khi bạn chọn CV.</p></div></article></section></main>
-<script src="ui-common.js?v=email-cv-2"></script><script>
-const cvState={items:[],selected:null};const emailEsc=v=>String(v??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));const byId=id=>document.getElementById(id);
-async function loadCvs(){try{const data=await api('/api/v1/email/applications?limit=100');cvState.items=data.items||[];renderList()}catch(error){showNotice(error.message,'error')}}
-function candidateEmail(item){return item.candidate?.email||'Chưa xác định email'}
-function renderList(){byId('totalCv').textContent=cvState.items.length;byId('totalCandidates').textContent=new Set(cvState.items.map(x=>x.candidate_id)).size;byId('latestVersion').textContent=cvState.items.length?`v${Math.max(...cvState.items.map(x=>x.version||1))}`:'—';byId('emailSources').textContent=cvState.items.filter(x=>(x.upload_source||'').toLowerCase()==='email').length;byId('countLabel').textContent=`${cvState.items.length} CV`;const list=byId('cvList');if(!cvState.items.length){list.innerHTML='<div class="empty">Chưa có CV trong database. Bấm “Đồng bộ CV mới”.</div>';return}list.innerHTML=cvState.items.map(x=>`<button class="email-row ${cvState.selected===x.id_cv?'active':''}" data-id="${x.id_cv}"><span class="email-avatar">CV</span><span class="email-row-copy"><b>${emailEsc(candidateEmail(x))}</b><strong>${emailEsc(x.file_name)}</strong><small>Phiên bản ${x.version} · ${emailEsc(fmtDate(x.uploaded_at))}</small></span><em class="status success">${emailEsc(x.upload_source)}</em></button>`).join('');list.querySelectorAll('button').forEach(button=>button.onclick=()=>selectCv(button.dataset.id))}
-async function selectCv(id){cvState.selected=id;renderList();const detail=byId('cvDetail');detail.innerHTML='<div class="empty">Đang tải chi tiết CV…</div>';try{const x=await api(`/api/v1/email/applications/${id}`);detail.innerHTML=`<div class="detail-head"><div><span class="eyebrow">CV VERSION ${x.version}</span><h2>${emailEsc(x.file_name)}</h2><p>${emailEsc(candidateEmail(x))} · ${emailEsc(fmtDate(x.uploaded_at))}</p></div><span class="status success">${emailEsc(x.upload_source)}</span></div><div class="cv-meta"><div><span>Mã CV</span><b>${emailEsc(x.id_cv)}</b></div><div><span>SHA256</span><b>${emailEsc(x.file_hash)}</b></div><div><span>Vị trí tệp</span><b>${emailEsc(x.file_url)}</b></div></div><div class="cv-sections"><section><h3>Kỹ năng</h3>${cards(x.skills,'skill')}</section><section><h3>Học vấn</h3>${cards(x.education,'education')}</section><section><h3>Kinh nghiệm</h3>${cards(x.experience,'experience')}</section><section><h3>Nội dung nguồn</h3><details><summary>Xem nội dung đã trích xuất</summary><pre class="cv-raw">${emailEsc(x.content_raw||'Không có nội dung')}</pre></details></section></div>`}catch(error){detail.innerHTML=`<div class="error-card">${emailEsc(error.message)}</div>`}}
-function cards(items,type){if(!items?.length)return '<p class="subtle">Không tìm thấy thông tin.</p>';return `<div class="cv-card-list">${items.map(x=>type==='skill'?`<article><b>${emailEsc(x.skill_name)}</b><span>${emailEsc(x.category||'Chưa phân loại')}</span><p>${emailEsc(x.description_sk||'')}</p></article>`:type==='education'?`<article><b>${emailEsc(x.school_name||'Chưa rõ trường')}</b><span>${emailEsc([x.degree,x.major,x.period].filter(Boolean).join(' · '))}</span><p>${emailEsc(x.description_ed||'')}</p></article>`:`<article><b>${emailEsc(x.position||'Chưa rõ vị trí')}</b><span>${emailEsc([x.company_name,x.period].filter(Boolean).join(' · '))}</span><p>${emailEsc(x.description_ex||'')}</p></article>`).join('')}</div>`}
-function showNotice(message,type='success'){const node=byId('notice');node.hidden=false;node.className=`email-notice ${type}`;node.textContent=message;setTimeout(()=>node.hidden=true,7000)}
-byId('syncButton').onclick=async()=>{const button=byId('syncButton');button.disabled=true;button.textContent='Đang đồng bộ…';try{const result=await api('/api/v1/email/sync',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({max_results:10})});showNotice(`Đã lưu ${result.processed} CV mới, bỏ qua ${result.skipped}, lỗi ${result.failed}.`,result.failed?'error':'success');await loadCvs()}catch(error){showNotice(error.message,'error')}finally{button.disabled=false;button.textContent='Đồng bộ CV mới'}};loadCvs();
-</script></body></html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Hộp thư ứng tuyển · Man To Man</title>
+  <link rel="stylesheet" href="app.css?v=mtm-1">
+  <link rel="stylesheet" href="workspace.css?v=mtm-1">
+  <script>if(location.protocol==='file:')location.replace('http://127.0.0.1:8000/ui/email.html'+location.search+location.hash)</script>
+</head>
+<body class="email-page mtm-workspace">
+<header class="workspace-rail"></header>
+<main class="email-workspace email-inbox">
+  <header class="email-toolbar">
+    <div><h1>Hộp thư ứng tuyển</h1><p>Tra cứu CV, đối chiếu hồ sơ và theo dõi đồng bộ Gmail.</p></div>
+    <button id="syncButton" type="button">Đồng bộ Gmail</button>
+  </header>
+  <section class="email-stats" aria-label="Tổng quan CV">
+    <article><span>CV đã tải</span><b id="totalCv">—</b></article>
+    <article><span>Ứng viên</span><b id="totalCandidates">—</b></article>
+    <article><span>CV cần kiểm tra</span><b id="reviewCount">—</b></article>
+  </section>
+  <nav id="emailViews" class="page-view-buttons" aria-label="Mục trong hộp thư">
+    <button class="secondary" type="button" data-email-view="files" aria-controls="filesPanel" aria-pressed="true">Hồ sơ CV</button>
+    <button class="secondary" type="button" data-email-view="sync" aria-controls="syncPanel" aria-pressed="false">Kết quả đồng bộ</button>
+  </nav>
+  <p id="notice" class="email-notice" role="status" hidden></p>
+  <section id="filesPanel" class="email-grid">
+    <aside class="email-list-panel" aria-label="Danh sách CV">
+      <div class="panel-heading"><b>Danh sách CV</b><span id="countLabel">—</span></div>
+      <div class="page-filters email-filters">
+        <input id="cvSearch" type="search" aria-label="Tìm CV" placeholder="Tìm theo email, tên tệp hoặc kỹ năng">
+        <select id="cvReviewFilter" aria-label="Lọc tình trạng xem CV">
+          <option value="">Mọi tình trạng</option><option value="new">Mới</option>
+          <option value="reviewed">Đã xem</option><option value="check">Cần kiểm tra</option>
+        </select>
+        <select id="cvVersionFilter" aria-label="Lọc phiên bản CV">
+          <option value="latest">Bản mới nhất</option><option value="all">Tất cả phiên bản</option>
+        </select>
+      </div>
+      <div class="email-list" id="cvList">
+        <div id="cvListFeedback" class="empty"><p id="cvListMessage" role="status">Đang tải danh sách CV…</p><button id="cvListRetry" type="button" class="secondary" hidden>Thử lại</button></div>
+        <div id="cvRows"></div>
+      </div>
+    </aside>
+    <article id="cvDetail" class="email-detail" aria-label="Chi tiết CV">
+      <div class="email-empty"><h2>Chọn một CV ứng viên</h2><p>Đọc thông tin trích xuất hoặc mở tệp CV gốc.</p></div>
+    </article>
+  </section>
+  <section id="syncPanel" class="email-sync-panel" aria-labelledby="syncTitle" hidden>
+    <div class="panel-heading"><b id="syncTitle">Lần đồng bộ gần nhất</b><span id="syncTime"></span></div>
+    <div class="email-sync-body">
+      <p id="syncSummary" role="status">Bấm Đồng bộ Gmail để kiểm tra email mới.</p>
+      <div class="page-filters sync-filters">
+        <input id="syncSearch" type="search" aria-label="Tìm trong kết quả đồng bộ" placeholder="Tìm theo email hoặc tiêu đề">
+        <select id="syncFilter" aria-label="Lọc kết quả đồng bộ">
+          <option value="">Mọi kết quả</option><option value="stored">Đã lưu CV</option>
+          <option value="failed">Cần thử lại</option><option value="skipped">Đã bỏ qua</option>
+        </select>
+      </div>
+      <div id="syncRows"></div>
+    </div>
+  </section>
+</main>
+<script src="ui-common.js?v=mtm-1"></script>
+<script src="email-workspace.js"></script>
+</body>
+</html>

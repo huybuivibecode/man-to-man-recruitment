@@ -55,9 +55,14 @@ class EmailCandidateRepository:
 
     def list_cvs(self, limit: int = 100) -> list[dict[str, Any]]:
         result = self.client.table("candidate_cv").select(
-            "id_cv,candidate_id,version,file_name,file_url,file_hash,upload_source,uploaded_at,candidate(email)"
+            "id_cv,candidate_id,version,file_name,file_url,file_hash,upload_source,uploaded_at,candidate(email),candidate_skill(skill_name)"
         ).order("uploaded_at", desc=True).limit(limit).execute()
         return result.data or []
+
+    def get_cv_file(self, id_cv: str) -> dict[str, Any] | None:
+        result = (self.client.table("candidate_cv").select("id_cv,file_name,file_url")
+                  .eq("id_cv", id_cv).limit(1).execute())
+        return result.data[0] if result.data else None
 
     def get_cv_detail(self, id_cv: str) -> dict[str, Any] | None:
         result = self.client.table("candidate_cv").select("*,candidate(email)").eq("id_cv", id_cv).limit(1).execute()

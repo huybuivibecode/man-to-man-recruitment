@@ -13,8 +13,8 @@ class TestUserService:
     def create(self, fields: dict[str, Any]) -> dict[str, Any]:
         return self.candidates.create_simulated(fields)
 
-    def list(self) -> list[dict[str, Any]]:
-        return self.candidates.list_simulated()
+    def list(self, *, include_web: bool = True) -> list[dict[str, Any]]:
+        return self.candidates.list_simulated(include_web=include_web)
 
     def history(self, session_id: str) -> dict[str, Any]:
         detail = self.conversations.detail_by_session(session_id)

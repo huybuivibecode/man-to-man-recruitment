@@ -7,6 +7,8 @@ from typing import Any
 import httpx
 from supabase import Client
 
+from app.utils.web_chat import WEB_SESSION_PREFIX
+
 
 class ConversationRepository:
     LEGACY_CONTEXT_FIELDS = {
@@ -210,10 +212,10 @@ class ConversationRepository:
             })
         return items
 
-    def conversation_detail(self, conversation_id: str) -> dict[str, Any]:
+    def conversation_detail(self, conversation_id: str, *, include_agent_runs: bool = True) -> dict[str, Any]:
         conversation_result = (
             self.client.table("conversations")
-            .select("id,customer_id,assigned_employee_id,platform,workflow_step,status,chat_mode,case_status,assigned_at,closed_at,last_message_at,created_at,updated_at,customers(*)")
+            .select("id,customer_id,assigned_employee_id,external_conversation_id,platform,status,chat_mode,case_status,assigned_at,closed_at,last_message_at,created_at,updated_at,customers(*)")
             .eq("id", conversation_id)
             .limit(1)
             .execute()
@@ -226,8 +228,22 @@ class ConversationRepository:
             "messages": self.recent_messages(conversation_id, limit=100),
             "handoff": self.latest_handoff(conversation_id),
             "interviews": self.list_interviews(conversation_id),
-            "agent_runs": self.list_agent_runs(conversation_id),
+            "agent_runs": self.list_agent_runs(conversation_id) if include_agent_runs else [],
         }
+
+    def list_waiting_web_chats(self, limit: int) -> list[dict[str, Any]]:
+        result = (
+            self.client.table("conversations")
+            .select("id,status,case_status,updated_at,last_message_at,customers(full_name,phone,preferred_company),messages!inner()")
+            .like("external_conversation_id", f"{WEB_SESSION_PREFIX}%")
+            .is_("assigned_employee_id", "null")
+            .neq("status", "closed")
+            .eq("messages.sender_type", "customer")
+            .order("last_message_at", desc=True, nullsfirst=False)
+            .limit(limit)
+            .execute()
+        )
+        return [{**item, "platform": "web"} for item in result.data or []]
 
     def list_agent_runs(self, conversation_id: str, limit: int = 50) -> list[dict[str, Any]]:
         result = (self.client.table("agent_runs")
@@ -285,6 +301,34 @@ class ConversationRepository:
                   .eq("conversation_id", conversation_id).order("created_at", desc=True).execute())
         return result.data or []
 
+    def list_scheduled_interviews(self, limit: int, offset: int) -> list[dict[str, Any]]:
+        result = (
+            self.client.table("interview_appointments")
+            .select(
+                "id,conversation_id,scheduled_at,availability_note,company,"
+                "customers(full_name,messenger_id),conversations!inner()"
+            )
+            .eq("status", "scheduled")
+            .not_.in_("conversations.case_status", ["interviewed", "closed"])
+            .order("scheduled_at", desc=True, nullsfirst=False)
+            .order("id", desc=True)
+            .range(offset, offset + limit - 1)
+            .execute()
+        )
+        return result.data or []
+
+    def list_cases_without_interview_details(self, limit: int) -> list[dict[str, Any]]:
+        result = (
+            self.client.table("conversations")
+            .select("id,customers(full_name,messenger_id,preferred_company),interview_appointments()")
+            .eq("case_status", "interview_scheduled")
+            .is_("interview_appointments", "null")
+            .order("updated_at", desc=True)
+            .limit(limit)
+            .execute()
+        )
+        return result.data or []
+
     def detail_by_session(self, session_id: str) -> dict[str, Any] | None:
         result = (
             self.client.table("conversations")
@@ -306,8 +350,13 @@ class ConversationRepository:
         """
         result = (
             self.client.table("conversations")
-            .select("id,customer_id,assigned_employee_id,platform,workflow_step,status,chat_mode,case_status,assigned_at,updated_at")
+            .select(
+                "id,customer_id,assigned_employee_id,platform,status,chat_mode,case_status,assigned_at,updated_at,"
+                "customers(full_name,phone,email,preferred_company),"
+                "conversation_job_contexts(job_openings(job_title,companies(company_code)))"
+            )
             .eq("external_conversation_id", session_id)
+            .eq("conversation_job_contexts.is_active", True)
             .limit(1)
             .execute()
         )
@@ -324,7 +373,7 @@ class ConversationRepository:
     def list_markers(self) -> list[dict[str, Any]]:
         rows = (
             self.client.table("conversations")
-            .select("id,external_conversation_id,conversation_contexts(context_snapshot)")
+            .select("id,external_conversation_id,last_message_at,conversation_contexts(context_snapshot)")
             .filter("external_conversation_id", "not.is", "null")
             .execute()
             .data
@@ -338,6 +387,7 @@ class ConversationRepository:
             items.append({
                 "conversation_id": row.get("id"),
                 "session_id": row.get("external_conversation_id"),
+                "last_message_at": row.get("last_message_at"),
                 "markers": snapshot.get("markers") or {},
             })
         return items

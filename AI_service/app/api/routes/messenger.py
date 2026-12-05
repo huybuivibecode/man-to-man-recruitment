@@ -6,6 +6,7 @@ from pydantic import BaseModel, Field
 
 from app.api.dependencies import get_messenger_service
 from app.services import MessengerService
+from app.utils.web_chat import is_web_chat
 
 
 router = APIRouter(prefix="/messenger", tags=["messenger"])
@@ -65,6 +66,8 @@ def update_markers(
 
 @router.post("/send", dependencies=[Depends(require_local_request)])
 def send(request: MessengerSendRequest, service: MessengerService = Depends(get_messenger_service)) -> dict[str, Any]:
+    if is_web_chat(request.session_id):
+        raise HTTPException(status_code=403, detail="Tin nhắn ứng viên web được gửi từ trang chat của ứng viên")
     try:
         attachment = request.attachment.model_dump() if request.attachment else None
         return service.send(request.session_id, request.message, attachment)

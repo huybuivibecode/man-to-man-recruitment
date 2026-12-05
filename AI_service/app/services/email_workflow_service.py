@@ -36,6 +36,8 @@ class EmailWorkflowService:
 
     def process_message(self, message_id: str, *, send_reply: bool = True) -> dict[str, Any]:
         message = self.email.get_message(message_id)
+        result_meta = {"gmail_message_id": message_id, "sender_email": message["sender_email"],
+                       "subject": message["subject"], "received_at": message.get("received_at")}
         if not message["sender_email"]:
             raise ValueError("Email không có địa chỉ người gửi hợp lệ")
         cv_files = [item for item in message["attachments"] if self.cv_text.is_cv(item["filename"], item["content_type"])]
@@ -44,16 +46,16 @@ class EmailWorkflowService:
             "attachments": [item["filename"] for item in message["attachments"]],
         })
         if not classification.get("is_job_application"):
-            return {"gmail_message_id": message_id, "status": "not_application", "skipped": True}
+            return {**result_meta, "status": "not_application", "skipped": True}
         if not cv_files:
-            return {"gmail_message_id": message_id, "status": "missing_cv", "skipped": True}
+            return {**result_meta, "status": "missing_cv", "skipped": True}
 
         cv = cv_files[0]
         file_hash = hashlib.sha256(cv["content"]).hexdigest()
         duplicate = self.repository.get_cv_by_hash(file_hash)
         if duplicate:
             self._mark_read_best_effort(message_id)
-            return {"id_cv": duplicate["id_cv"], "status": "duplicate", "skipped": True}
+            return {**result_meta, "id_cv": duplicate["id_cv"], "status": "duplicate", "skipped": True}
 
         cv_text = self.cv_text.extract(cv["filename"], cv["content"])
         extracted = self.llm.generate_json(self.prompts.load("email_cv_extract"), {
@@ -84,13 +86,19 @@ class EmailWorkflowService:
             }, temperature=0.2)
             self.email.send(message["sender_email"], str(draft["subject"]), str(draft["body"]), message["thread_id"])
         self._mark_read_best_effort(message_id)
-        return {"id_cv": stored["id_cv"], "status": "stored", "replied": send_reply}
+        return {**result_meta, "id_cv": stored["id_cv"], "status": "stored", "replied": send_reply}
 
     def list_applications(self, limit: int = 100) -> list[dict[str, Any]]:
         return self.repository.list_cvs(limit)
 
     def get_application(self, id_cv: str) -> dict[str, Any] | None:
         return self.repository.get_cv_detail(id_cv)
+
+    def get_original_cv(self, id_cv: str) -> tuple[str, dict[str, Any]]:
+        row = self.repository.get_cv_file(id_cv)
+        if not row or not row.get("file_url"):
+            raise LookupError("Không tìm thấy tệp CV gốc")
+        return row["file_name"], self.r2.get_cv(id_cv, row["file_url"])
 
     def _mark_read_best_effort(self, message_id: str) -> bool:
         try:

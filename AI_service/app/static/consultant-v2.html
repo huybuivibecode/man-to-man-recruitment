@@ -1,13 +1,560 @@
-<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Console tư vấn viên</title><script>if(location.protocol==='file:')location.replace('http://127.0.0.1:8002/ui/consultant-v2.html?v=saas-6')</script><link rel="stylesheet" href="app.css?v=saas-6"></head><body class="consultant-page">
-<header class="topbar"><div class="brand"><span>Man To Man</span><small>Recruitment OS</small></div><nav class="nav" aria-label="Điều hướng chính"><a href="messenger.html?v=saas-6">Tin nhắn</a><a class="active" href="consultant-v2.html?v=saas-6">Tư vấn viên</a><a href="candidate.html?v=saas-6">Ứng viên</a><a href="email.html?v=saas-6">Email</a><a href="knowledge.html?v=saas-7">Knowledge</a><a href="trace.html?v=saas-6">Trace Lab</a></nav><div class="workspace-account"><span class="account-status"></span><div><b>Recruitment team</b><small>Đang trực tuyến</small></div><span class="account-avatar">MT</span></div></header>
-<main class="workspace consultant-layout"><aside class="pane left-pane"><div class="pane-head"><div class="case-heading"><div><h2>Ứng viên đang tiếp nhận</h2><div class="subtle">Danh sách riêng của tư vấn viên đang chọn</div></div><span id="caseCount" class="case-count">0</span></div></div><div class="form-stack"><label class="select-label">Tư vấn viên đang hoạt động</label><select id="employee"></select><div id="activeConsultants" class="active-consultants"></div><button id="refresh" class="secondary">Làm mới</button></div><div id="cases"></div></aside>
-<section class="chat-pane"><div class="chat-head"><div class="identity"><div class="avatar">TV</div><div><strong id="chatName">Chọn một hội thoại</strong><div class="subtle" id="assignment">Chưa có người tiếp nhận</div></div></div><div class="toolbar"><span id="mode" class="mode">AGENT</span><button id="claim" disabled>Tiếp nhận</button></div></div><div id="messages" class="messages"><div class="empty">Chọn một case ở cột bên trái.</div></div><div id="agentLock" class="agent-lock">🔒 Agent đang trả lời. Chọn tư vấn viên và nhấn <strong>Tiếp nhận</strong> để mở ô nhập.</div><div class="composer"><form id="replyForm" class="compose-row" style="grid-template-columns:1fr auto"><textarea id="reply" placeholder="Tư vấn viên cần tiếp nhận trước khi gửi tin nhắn" disabled></textarea><button id="send" disabled>Gửi</button></form></div></section>
-<aside class="pane right-pane"><div class="pane-head"><span class="eyebrow">HỒ SƠ</span><h3>Ứng viên</h3></div><div id="profile" class="form-stack"><div class="empty">Chưa chọn case.</div></div></aside></main><script src="ui-common.js?v=saas-6"></script><script>
-let selectedId=new URLSearchParams(location.search).get('conversation_id'),detail=null,polling=false;const casesNode=document.getElementById('cases'),messagesNode=document.getElementById('messages'),employee=document.getElementById('employee');
-async function loadEmployees(){const rows=await api('/api/v1/consultant/employees');employee.innerHTML=rows.length?'':'<option value="">Chưa có tư vấn viên</option>';const active=document.getElementById('activeConsultants');active.innerHTML='';rows.forEach(row=>{const option=document.createElement('option');option.value=row.id;option.textContent=`● ${row.full_name} — đang hoạt động`;employee.appendChild(option);const chip=document.createElement('span');chip.className='consultant-chip';chip.innerHTML=`<i></i>${esc(row.full_name)}`;active.appendChild(chip)})}
-async function loadCases(){try{if(!employee.value){casesNode.innerHTML='<div class="empty">Chọn tư vấn viên để xem ứng viên đang tiếp nhận.</div>';document.getElementById('caseCount').textContent='0';return}const rows=await api(`/api/v1/consultant/cases?employee_id=${encodeURIComponent(employee.value)}`);document.getElementById('caseCount').textContent=String(rows.length);casesNode.innerHTML='';if(!rows.length){casesNode.innerHTML='<div class="empty">Tư vấn viên này chưa tiếp nhận ứng viên nào.</div>';return}if(selectedId&&!rows.some(item=>item.id===selectedId)){selectedId=null;detail=null;resetConversation()}rows.forEach(item=>{const c=item.customers||{},card=document.createElement('div');card.className='card'+(item.id===selectedId?' selected':'');card.innerHTML=`<strong>${esc(c.full_name||'Ứng viên chưa có tên')}</strong><small>${esc(c.phone||c.preferred_company||'Chưa có thông tin liên hệ')}</small><small><span class="badge green">Đang tiếp nhận</span> ${esc(item.case_status)}</small>`;card.onclick=()=>openCase(item.id);casesNode.appendChild(card)})}catch(error){document.getElementById('caseCount').textContent='—';casesNode.innerHTML=`<div class="error">${esc(error.message)}</div>`}}
-function resetConversation(){document.getElementById('chatName').textContent='Chọn một hội thoại';document.getElementById('assignment').textContent='Chưa có người tiếp nhận';document.getElementById('mode').textContent='AGENT';document.getElementById('mode').className='mode';messagesNode.innerHTML='<div class="empty">Chọn một ứng viên ở cột bên trái.</div>';document.getElementById('claim').disabled=true;document.getElementById('reply').disabled=true;document.getElementById('send').disabled=true;document.getElementById('agentLock').classList.remove('hidden');document.getElementById('profile').innerHTML='<div class="empty">Chưa chọn case.</div>'}
-async function openCase(id,refreshList=true){selectedId=id;detail=await api(`/api/v1/consultant/conversations/${id}`);const c=detail.conversation.customers||{},isConsultant=detail.chat_mode==='consultant'&&!!detail.assigned_employee;document.getElementById('chatName').textContent=c.full_name||'Ứng viên';document.getElementById('assignment').textContent=isConsultant?`${detail.assigned_employee.full_name} đang tiếp nhận`:'Agent đang xử lý · ô nhập đang khóa';const mode=document.getElementById('mode');mode.textContent=isConsultant?'TƯ VẤN VIÊN':'AGENT';mode.className='mode'+(isConsultant?' consultant':'');renderMessages(messagesNode,detail.messages);document.getElementById('claim').disabled=isConsultant||!employee.value;document.getElementById('reply').disabled=!isConsultant;document.getElementById('reply').placeholder=isConsultant?'Nhập tin nhắn tư vấn viên…':'Tư vấn viên cần tiếp nhận trước khi gửi tin nhắn';document.getElementById('send').disabled=!isConsultant;document.getElementById('agentLock').classList.toggle('hidden',isConsultant);const profile=document.getElementById('profile');profile.innerHTML='';field(profile,'Họ tên',c.full_name);field(profile,'Điện thoại',c.phone);field(profile,'Công ty',c.preferred_company);field(profile,'Trạng thái',detail.case_status);const link=document.createElement('a');link.className='button secondary';link.href=`candidate.html?conversation_id=${id}`;link.textContent='Xem hồ sơ đầy đủ';profile.appendChild(link);if(refreshList)await loadCases()}
-document.getElementById('claim').onclick=async()=>{if(!selectedId||!employee.value)return;await api(`/api/v1/consultant/conversations/${selectedId}/claim`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({employee_id:employee.value})});await openCase(selectedId)};
-document.getElementById('replyForm').onsubmit=async event=>{event.preventDefault();const input=document.getElementById('reply');if(!selectedId||!input.value.trim())return;await api(`/api/v1/consultant/conversations/${selectedId}/reply`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:input.value.trim()})});input.value='';await openCase(selectedId)};document.getElementById('refresh').onclick=loadCases;employee.onchange=async()=>{selectedId=null;detail=null;resetConversation();await loadCases()};loadEmployees().then(async()=>{await loadCases();if(selectedId)await openCase(selectedId,false)});setInterval(async()=>{if(polling)return;polling=true;try{await loadCases();if(selectedId)await openCase(selectedId,false)}catch(error){console.warn('Polling tạm lỗi:',error.message)}finally{polling=false}},5000);
+<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Console tư vấn viên</title><script>if(location.protocol==='file:')location.replace('http://127.0.0.1:8000/ui/consultant-v2.html'+location.search+location.hash)</script><link rel="stylesheet" href="app.css?v=mtm-1">
+  <link rel="stylesheet" href="workspace.css?v=mtm-1"><style>
+.chat-view-nav { display: none; }
+.chat-feedback { margin: 0; color: var(--danger); font-size: 12px; overflow-wrap: anywhere; }
+.chat-feedback:not(:empty) { padding: 6px 12px; }
+#conversationThreadPane { min-height: 0; }
+#conversationThreadPane .messages { min-height: 0; }
+#conversationThreadPane .bubble { overflow-wrap: anywhere; }
+#conversationThreadPane .bubble img { max-width: min(260px, 100%); }
+@media (max-width: 720px) {
+  body:has(> .chat-view-nav) {
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    height: 100dvh;
+    overflow: hidden;
+  }
+  body:has(> .chat-view-nav) > .workspace {
+    flex: 1;
+    height: auto;
+    min-height: 0;
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .chat-view-nav {
+    display: flex;
+    gap: 6px;
+    padding: 6px 12px;
+    background: var(--panel);
+    border-bottom: 1px solid var(--line);
+  }
+  .chat-view-nav > button { flex: 1; min-height: 36px; }
+  .chat-view-nav > [aria-pressed="true"] { color: white; background: var(--brand); }
+  .chat-view-nav > [data-view="list"] { display: none; }
+  .workspace[data-chat-view="details"] > #conversationThreadPane { display: none; }
+  .workspace[data-chat-view="details"] > #conversationDetailsPane { display: block; }
+}
+@media (max-width: 720px) {
+  .chat-view-nav > [data-view="list"] { display: inline-flex; }
+  .workspace[data-chat-view] > #conversationListPane,
+  .workspace[data-chat-view] > #conversationThreadPane,
+  .workspace[data-chat-view] > #conversationDetailsPane { display: none; }
+  .workspace[data-chat-view="list"] > #conversationListPane,
+  .workspace[data-chat-view="thread"] > #conversationThreadPane { display: flex; flex-direction: column; }
+  .workspace[data-chat-view="details"] > #conversationDetailsPane { display: block; }
+  #conversationThreadPane .chat-head { height: auto; min-height: 56px; gap: 8px; flex-wrap: wrap; }
+  #conversationThreadPane .identity { min-width: 0; overflow-wrap: anywhere; }
+}
+#cases > .card { display: block; width: 100%; text-align: left; color: var(--ink); }
+#cases > .card small { display: block; }
+.consultant-queue-tabs { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 12px 8px; }
+.consultant-queue-tabs button { flex: 1; padding-inline: 8px; font-size: 12px; }
+.consultant-queue-tabs button[aria-pressed="true"] { background: var(--saas-blue); color: white; }
+.consultation-panel { min-width: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px 12px; }
+.consultation-panel + .consultation-panel { border-top: 1px solid var(--line); padding-top: 12px; }
+.consultation-panel h4 { grid-column: 1 / -1; margin: 0; }
+.consultation-panel .field { min-width: 0; padding: 6px 0; overflow-wrap: anywhere; }
+.consultation-topics { grid-column: 1 / -1; display: grid; gap: 5px; padding-left: 0; list-style: none; margin: 0; }
+.consultation-topics li.done { color: var(--success); }
+</style></head><body class="consultant-page mtm-workspace">
+<header class="workspace-rail"></header>
+<nav id="chatViewNav" class="chat-view-nav" aria-label="Chế độ xem hộp thư">
+  <button class="secondary" type="button" data-view="list" aria-pressed="true" aria-controls="conversationListPane">Danh sách</button>
+  <button class="secondary" type="button" data-view="thread" aria-pressed="false" aria-controls="conversationThreadPane">Hội thoại</button>
+  <button class="secondary" type="button" data-view="details" aria-pressed="false" aria-controls="conversationDetailsPane">Hồ sơ</button>
+</nav>
+<main class="workspace consultant-layout" data-chat-view="list" data-accepted="false">
+ <aside id="conversationListPane" class="pane left-pane" aria-label="Danh sách ứng viên">
+  <div class="pane-head"><h1>Tư vấn viên</h1><div class="inbox-brand-name">Man To Man Việt Nam</div></div>
+  <div class="form-stack">
+    <label class="select-label" for="employee">Tư vấn viên đang hoạt động</label>
+    <select id="employee" disabled></select>
+    <details class="consultant-roster"><summary>Danh sách đang hoạt động</summary><div id="activeConsultants" class="active-consultants"></div></details>
+    <button id="refresh" class="secondary" type="button">Làm mới</button>
+  </div>
+  <div class="consultant-queue-tabs" id="caseTabs" aria-label="Lọc hội thoại">
+    <button class="secondary" type="button" data-cases="waiting" aria-pressed="true">Chờ tiếp nhận <b id="waitingCount">—</b></button>
+    <button class="secondary" type="button" data-cases="assigned" aria-pressed="false">Đã tiếp nhận <b id="caseCount">—</b></button>
+  </div>
+  <div class="page-filters consultant-filters">
+    <input id="caseSearch" type="search" aria-label="Tìm hội thoại tư vấn" placeholder="Tên, số điện thoại hoặc công ty">
+    <select id="caseStageFilter" aria-label="Lọc trạng thái hội thoại"><option value="">Tất cả trạng thái</option><option value="contacting">Đang liên hệ</option><option value="interview_scheduled">Đã hẹn phỏng vấn</option><option value="interviewed">Đã đi phỏng vấn</option></select>
+    <select id="caseCompanyFilter" aria-label="Lọc công ty của hội thoại"><option value="">Tất cả công ty</option></select>
+    <select id="caseChannelFilter" aria-label="Lọc kênh hội thoại tư vấn"><option value="">Tất cả kênh</option><option value="web">Chat web</option><option value="messenger">Messenger</option><option value="zalo">Zalo</option><option value="test">Giả lập</option></select>
+  </div>
+  <p id="caseCatalogStatus" class="company-feedback" role="status" hidden></p><p id="caseListStatus" class="chat-feedback" role="status"></p>
+  <div id="cases"></div><footer class="inbox-footer">Không gian tuyển dụng MTM</footer>
+ </aside>
+<section id="conversationThreadPane" class="chat-pane" aria-label="Hội thoại"><div class="chat-head"><div class="identity"><div id="caseAvatar" class="avatar">TV</div><div><strong id="chatName" tabindex="-1">Chọn một hội thoại</strong><div class="subtle" id="assignment">Chưa có người tiếp nhận</div></div></div><div class="toolbar"><span id="mode" class="mode">AGENT</span><button id="claim" disabled>Tiếp nhận</button></div></div><div id="messages" class="messages"><div class="empty">Chọn một case ở cột bên trái.</div></div><p id="caseStatus" class="chat-feedback" role="status"></p><div id="agentLock" class="agent-lock">🔒 Agent đang trả lời. Chọn tư vấn viên và nhấn <strong>Tiếp nhận</strong> để mở ô nhập.</div><div class="composer"><div class="quick-replies" id="quickReplies" aria-label="Mẫu tin nhắn" hidden></div><form id="replyForm" class="compose-row" style="grid-template-columns:1fr auto"><textarea id="reply" maxlength="10000" aria-label="Tin nhắn tư vấn viên" placeholder="Tư vấn viên cần tiếp nhận trước khi gửi tin nhắn" disabled></textarea><button id="send" disabled>Gửi</button></form><p id="replyStatus" class="chat-feedback" role="status"></p></div></section>
+<aside id="conversationDetailsPane" class="pane right-pane" aria-label="Chi tiết ứng viên"><div id="profile" class="form-stack"><div class="empty">Chưa chọn case.</div></div></aside></main><script src="ui-common.js?v=mtm-1"></script><script>
+const byId = id => document.getElementById(id);
+const chatView = byId('chatViewNav');
+const workspace = document.querySelector('[data-chat-view]');
+const narrowScreen = matchMedia('(max-width: 720px)');
+
+function showChatView(view) {
+  workspace.dataset.chatView = view;
+  chatView.querySelectorAll('button').forEach(button => {
+    button.setAttribute('aria-pressed', String(button.dataset.view === view));
+  });
+}
+
+chatView.addEventListener('click', event => {
+  const button = event.target.closest('[data-view]');
+  if (button) showChatView(button.dataset.view);
+});
+if (!narrowScreen.matches) showChatView('thread');
+narrowScreen.addEventListener('change', () => {
+  if (!narrowScreen.matches && workspace.dataset.chatView === 'list') showChatView('thread');
+});
+
+function openChatView() {
+  showChatView('thread');
+  if (narrowScreen.matches) byId('chatName').focus();
+}
+
+const casesNode = byId('cases');
+const messagesNode = byId('messages');
+const employee = byId('employee');
+const claimButton = byId('claim');
+const sendButton = byId('send');
+const reply = byId('reply');
+setupQuickReplies(byId('quickReplies'), reply);
+const profile = byId('profile');
+const drafts = new Map();
+const linkedId = new URLSearchParams(location.search).get('conversation_id');
+const conversationsUrl = '/api/v1/consultant/conversations';
+const caseLabels = {
+  contacting: 'Đang liên hệ', interview_scheduled: 'Đã hẹn phỏng vấn',
+  interviewed: 'Đã đi phỏng vấn', closed: 'Đã đóng case',
+};
+const actionLabels = {
+  DISCOVER_CUSTOMER_INTENT: 'Tìm hiểu nhu cầu', ANSWER_CUSTOMER_QUESTION: 'Trả lời câu hỏi',
+  PROVIDE_MISSING_INFORMATION: 'Tư vấn thông tin tuyển dụng', COLLECT_CANDIDATE_INFORMATION: 'Thu thập hồ sơ',
+  SCHEDULE_INTERVIEW: 'Lên lịch phỏng vấn', HANDOFF_TO_CONSULTANT: 'Chuyển tư vấn viên',
+};
+const topicLabels = {
+  explained_salary: 'Lương và thu nhập', explained_work_schedule: 'Ca và giờ làm',
+  explained_new_hire_bonus: 'Thưởng nhân viên mới', explained_minimum_requirements: 'Yêu cầu ứng tuyển',
+  explained_required_documents: 'Hồ sơ cần chuẩn bị',
+};
+let principal = null;
+let selectedCase = null;
+let caseRows = null;
+let waitingRows = null;
+let caseFilter = 'waiting';
+let listRequest = 0;
+let listLoading = false;
+let initializing = false;
+
+function sameMessages(previous, next) {
+  return previous.length === next.length && next.every((item, index) => {
+    const old = previous[index];
+    const attachment = attachmentOf(item);
+    const oldAttachment = attachmentOf(old);
+    return old.id === item.id && old.sender_type === item.sender_type &&
+      old.created_at === item.created_at && old.message === item.message &&
+      oldAttachment?.data_url === attachment?.data_url &&
+      oldAttachment?.url === attachment?.url && oldAttachment?.name === attachment?.name;
+  });
+}
+
+function showMessages(rows, keepPosition = false) {
+  const top = messagesNode.scrollTop;
+  const atBottom = messagesNode.scrollHeight - messagesNode.clientHeight - top < 32;
+  renderMessages(messagesNode, rows);
+  rows.forEach((row, index) => {
+    const attachment = attachmentOf(row);
+    if (attachment?.data_url || !/^https:\/\//i.test(attachment?.url || '')) return;
+    const link = document.createElement('a');
+    link.href = attachment.url;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    link.textContent = attachment.name || 'Mở tệp đính kèm';
+    const bubble = messagesNode.children[index];
+    bubble.insertBefore(link, bubble.lastElementChild);
+  });
+  messagesNode.scrollTop = keepPosition && !atBottom ? top : messagesNode.scrollHeight;
+}
+
+async function loadEmployees() {
+  employee.disabled = true;
+  const [identity, rows] = await Promise.all([
+    getWorkspaceUser(),
+    api('/api/v1/consultant/employees')
+  ]);
+  principal = identity;
+  const active = byId('activeConsultants');
+  employee.replaceChildren();
+  active.replaceChildren();
+  for (const row of rows) {
+    employee.add(new Option(`● ${row.full_name} — đang hoạt động`, row.id));
+    const chip = document.createElement('span');
+    chip.className = 'consultant-chip';
+    chip.innerHTML = `<i></i>${esc(row.full_name)}`;
+    active.appendChild(chip);
+  }
+  if (!rows.length) employee.add(new Option('Chưa có tư vấn viên', ''));
+  if (rows.some(row => row.id === principal.employee_id)) employee.value = principal.employee_id;
+  employee.disabled = !rows.length;
+}
+
+function renderCases() {
+  byId('caseCount').textContent = caseRows === null ? '—' : String(caseRows.length);
+  byId('waitingCount').textContent = waitingRows === null ? '—' : String(waitingRows.length);
+  byId('caseTabs').querySelectorAll('button').forEach(button => {
+    button.setAttribute('aria-pressed', String(button.dataset.cases === caseFilter));
+  });
+  const waiting = caseFilter === 'waiting';
+  const source = waiting ? waitingRows : caseRows;
+  const search = byId('caseSearch').value;
+  const stage = byId('caseStageFilter').value;
+  const channel = byId('caseChannelFilter').value;
+  const companySelect = byId('caseCompanyFilter');
+  updateCompanyOptions(companySelect, [...(caseRows || []), ...(waitingRows || [])].map(row => row.customers?.preferred_company));
+  const company = companySelect.value;
+  const rows = source?.filter(item => {
+    const candidate = item.customers || {};
+    const session = candidate.messenger_id || '';
+    const itemChannel = session.startsWith('web-') ? 'web' : session.startsWith('sim-') || session === 'tester' ? 'test' : item.platform;
+    return (!stage || item.case_status === stage) && (!channel || itemChannel === channel) &&
+      (!company || companyKey(candidate.preferred_company) === company) &&
+      matchesSearch(search, candidate.full_name, candidate.phone, companyLabel(candidate.preferred_company), candidate.preferred_company);
+  });
+  casesNode.replaceChildren();
+  if (!rows?.length) {
+    const empty = document.createElement('div');
+    empty.className = 'empty';
+    empty.textContent = source === null ? 'Đang tải danh sách…' : source.length ? 'Không tìm thấy hội thoại phù hợp.' : waiting
+      ? 'Chưa có hội thoại chờ tiếp nhận.' : 'Tư vấn viên này chưa tiếp nhận ứng viên nào.';
+    casesNode.append(empty);
+    return;
+  }
+  for (const item of rows) {
+    const customer = item.customers || {};
+    const card = document.createElement('button');
+    card.type = 'button';
+    card.className = 'card' + (item.id === selectedCase?.id ? ' selected' : '');
+    const badge = waiting ? (item.handoff || item.status === 'handoff' ? 'Yêu cầu hỗ trợ' : 'Chat web') : 'Đang tiếp nhận';
+    card.innerHTML = `<strong>${esc(customer.full_name || 'Ứng viên chưa có tên')}</strong>
+      <small>${esc(customer.phone || customer.preferred_company || 'Chưa có thông tin liên hệ')}</small>
+      <small><span class="badge${waiting ? '' : ' green'}">${esc(badge)}</span> ${esc(caseLabels[item.case_status] || '')}</small>`;
+    card.onclick = () => selectCase(item.id);
+    casesNode.appendChild(card);
+  }
+}
+
+async function loadCases(force = false) {
+  if (listLoading && !force) return;
+  const request = ++listRequest;
+  const employeeId = employee.value;
+  listLoading = true;
+  try {
+    const [assigned, waiting] = await Promise.allSettled([
+      employeeId ? api(`/api/v1/consultant/cases?employee_id=${encodeURIComponent(employeeId)}`) : [],
+      api('/api/v1/consultant/inbox'),
+    ]);
+    if (request !== listRequest) return;
+    const nextAssigned = assigned.status === 'fulfilled' ? assigned.value : caseRows;
+    const nextWaiting = waiting.status === 'fulfilled' ? waiting.value : waitingRows;
+    if (JSON.stringify([nextAssigned, nextWaiting]) !== JSON.stringify([caseRows, waitingRows])) {
+      caseRows = nextAssigned;
+      waitingRows = nextWaiting;
+      renderCases();
+    }
+    const current = caseFilter === 'waiting' ? waiting : assigned;
+    byId('caseListStatus').textContent = current.status === 'rejected' ? current.reason.message : '';
+  } catch (error) {
+    if (request === listRequest) byId('caseListStatus').textContent = error.message;
+  } finally {
+    if (request === listRequest) listLoading = false;
+  }
+}
+
+function isConsultant(item) {
+  return item?.chat_mode === 'consultant' && Boolean(item.conversation.assigned_employee_id);
+}
+
+function canReply(item) {
+  return isConsultant(item) && item.case_status !== 'closed' && (principal?.role === 'admin' ||
+    item.conversation.assigned_employee_id === principal?.employee_id);
+}
+
+function canClaim(item) {
+  const assignee = item?.conversation.assigned_employee_id;
+  return !!(item && item.case_status !== 'closed' && employee.value && !isConsultant(item) && (!assignee || assignee === employee.value));
+}
+
+function updateActions() {
+  const view = selectedCase;
+  const item = view?.available ? view.detail : null;
+  const draft = view?.draft;
+  const allowed = canReply(item);
+  claimButton.disabled = !canClaim(item) || !!draft?.pending;
+  reply.disabled = !allowed;
+  byId('quickReplies').hidden = !allowed;
+  sendButton.disabled = !allowed || !!draft?.pending;
+  reply.placeholder = allowed ? 'Nhập tin nhắn tư vấn viên…' : 'Tư vấn viên cần tiếp nhận trước khi gửi tin nhắn';
+  const lock = byId('agentLock');
+  lock.classList.toggle('hidden', allowed || !item);
+  lock.textContent = item?.case_status === 'closed' ? 'Hội thoại đã đóng.' : isConsultant(item)
+    ? 'Chỉ tư vấn viên được phân công hoặc quản trị viên có thể trả lời.'
+    : '🔒 Chọn tư vấn viên và nhấn Tiếp nhận để mở ô nhập.';
+  byId('replyStatus').textContent = draft?.error || '';
+}
+
+function resetConversation() {
+  workspace.dataset.accepted = 'false';
+  byId('chatName').textContent = 'Chọn một hội thoại';
+  byId('caseAvatar').textContent = 'TV';
+  byId('assignment').textContent = 'Chưa có người tiếp nhận';
+  const mode = byId('mode');
+  mode.textContent = 'AGENT';
+  mode.className = 'mode';
+  messagesNode.innerHTML = '<div class="empty">Chọn một ứng viên ở cột bên trái.</div>';
+  profile.innerHTML = '<div class="empty">Chưa chọn case.</div>';
+  byId('caseStatus').textContent = '';
+  reply.value = '';
+  updateActions();
+}
+
+function profilePanel(title) {
+  const panel = document.createElement('section');
+  panel.className = 'consultation-panel';
+  const heading = document.createElement('h4');
+  heading.textContent = title;
+  panel.append(heading);
+  profile.append(panel);
+  return panel;
+}
+
+function renderProfile(item, customer, assigned) {
+  profile.replaceChildren();
+  if (!assigned) {
+    const note = document.createElement('p');
+    note.className = 'subtle';
+    note.textContent = 'Tiếp nhận hội thoại để xem hồ sơ và tiến độ tư vấn.';
+    profile.append(note);
+    return;
+  }
+  const progress = item.consultation_progress || {};
+  const summary = document.createElement('div');
+  summary.className = 'contact-summary';
+  const avatar = document.createElement('div');
+  avatar.className = 'avatar large';
+  avatar.textContent = byId('caseAvatar').textContent;
+  const name = document.createElement('h3');
+  name.textContent = customer.full_name || 'Ứng viên';
+  const tag = document.createElement('span');
+  tag.className = 'profile-tag';
+  tag.textContent = 'Ứng viên tuyển dụng';
+  summary.append(avatar, name, tag);
+  profile.append(summary);
+  const personal = profilePanel('Thông tin đã thu thập');
+  const company = companyLabel(progress.company || customer.preferred_company);
+  const availability = customer.interview_available_at ? fmtDate(customer.interview_available_at) : customer.interview_availability_note;
+  [
+    ['Họ tên', customer.full_name === 'Ứng viên web' ? null : customer.full_name],
+    ['Điện thoại', customer.phone], ['Email', customer.email],
+    ['Ngày sinh / Năm sinh', customer.date_of_birth || customer.birth_year],
+    ['Trình độ học vấn', customer.education_level], ['Ca mong muốn', customer.preferred_shift],
+    ['Công ty', company], ['Vị trí', progress.job_title], ['Khu vực', progress.city],
+    ['Nguồn ứng viên', conversationChannel(item.conversation.external_conversation_id || customer.messenger_id, item.conversation.platform)],
+    ['Thời gian có thể phỏng vấn', availability],
+  ].forEach(([label, value]) => field(personal, label, value));
+
+  const status = profilePanel('Tiến độ tư vấn');
+  const editable = principal?.role === 'admin' || item.conversation.assigned_employee_id === principal?.employee_id;
+  const view = selectedCase;
+  renderCaseStage(status, item.conversation.id, item.case_status || 'contacting', editable, async () => {
+    await refreshCase(view, true);
+    await loadCases(true);
+  });
+  if (actionLabels[progress.last_action]) field(status, 'Bước AI gần nhất', actionLabels[progress.last_action]);
+  const interview = item.interviews?.find(entry => entry.status === 'scheduled');
+  if (interview) field(status, 'Lịch phỏng vấn', interview.scheduled_at ? fmtDate(interview.scheduled_at) : interview.availability_note);
+  if (progress.topics) {
+    const list = document.createElement('ul');
+    list.className = 'consultation-topics';
+    for (const [key, label] of Object.entries(topicLabels)) {
+      const row = document.createElement('li');
+      const done = progress.topics[key];
+      row.className = done ? 'done' : 'subtle';
+      row.textContent = (done ? 'Đã tư vấn · ' : 'Chưa tư vấn · ') + label;
+      list.append(row);
+    }
+    status.append(list);
+  }
+  const link = document.createElement('a');
+  link.className = 'button secondary';
+  link.href = `candidate.html?conversation_id=${encodeURIComponent(item.conversation.id)}`;
+  link.textContent = 'Xem hồ sơ đầy đủ';
+  profile.append(link);
+}
+
+function renderCase(view, item) {
+  const customer = item.conversation.customers || {};
+  const assigned = isConsultant(item);
+  workspace.dataset.accepted = String(assigned);
+  const mode = byId('mode');
+  byId('chatName').textContent = customer.full_name || 'Ứng viên';
+  byId('caseAvatar').textContent = (customer.full_name || 'Ứng viên').trim().split(/\s+/).slice(-2).map(word => word[0]).join('').toUpperCase();
+  byId('assignment').textContent = assigned
+    ? `${item.assigned_employee?.full_name || 'Tư vấn viên'} đang tiếp nhận`
+    : item.conversation.status === 'handoff' ? 'Đang chờ tư vấn viên' : 'Agent đang hỗ trợ';
+  mode.textContent = assigned ? 'TƯ VẤN VIÊN' : 'AGENT';
+  mode.className = 'mode' + (assigned ? ' consultant' : '');
+
+  const rows = item.messages || [];
+  if (!view.detail || !sameMessages(view.detail.messages || [], rows)) showMessages(rows, !!view.detail);
+  const signature = JSON.stringify([assigned, customer, item.case_status, item.consultation_progress, item.interviews]);
+  if (signature !== view.profileSignature) {
+    view.profileSignature = signature;
+    renderProfile(item, customer, assigned);
+  }
+  view.detail = item;
+  view.available = true;
+  byId('caseStatus').textContent = '';
+  updateActions();
+}
+
+async function refreshCase(view, force = false) {
+  if (!view || view !== selectedCase || (view.loading && !force)) return;
+  const request = ++view.request;
+  view.loading = true;
+  try {
+    const item = await api(`${conversationsUrl}/${encodeURIComponent(view.id)}`);
+    if (view === selectedCase && request === view.request) renderCase(view, item);
+  } catch (error) {
+    if (view === selectedCase && request === view.request) {
+      view.available = false;
+      if (!view.detail) messagesNode.innerHTML = '<div class="empty">Chưa tải được hội thoại.</div>';
+      byId('caseStatus').textContent = error.message;
+      updateActions();
+    }
+  } finally {
+    if (request === view.request) view.loading = false;
+  }
+}
+
+function selectCase(id) {
+  if (selectedCase?.id === id) {
+    openChatView();
+    return refreshCase(selectedCase);
+  }
+  if (!drafts.has(id)) drafts.set(id, {text: '', pending: false, error: ''});
+  selectedCase = {id, draft: drafts.get(id), request: 0, loading: false, available: false, detail: null};
+  resetConversation();
+  byId('chatName').textContent = 'Đang tải hội thoại…';
+  messagesNode.innerHTML = '<div class="empty">Đang tải tin nhắn…</div>';
+  reply.value = selectedCase.draft.text;
+  renderCases();
+  openChatView();
+  return refreshCase(selectedCase);
+}
+
+async function submitCaseAction(action) {
+  const view = selectedCase;
+  if (!view?.available || view.draft.pending) return;
+  const {draft} = view;
+  const raw = reply.value;
+  const message = raw.trim();
+  const claiming = action === 'claim';
+  if (claiming ? !canClaim(view.detail) : !canReply(view.detail) || !message) return;
+  draft.text = raw;
+  draft.pending = true;
+  draft.error = '';
+  updateActions();
+  try {
+    await api(`${conversationsUrl}/${encodeURIComponent(view.id)}/${action}`, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(claiming ? {employee_id: employee.value} : {message})
+    });
+    if (!claiming && draft.text === raw) {
+      draft.text = '';
+      if (selectedCase?.id === view.id && reply.value === raw) reply.value = '';
+    }
+    if (claiming) {
+      if (selectedCase?.id === view.id) {
+        selectedCase.available = false;
+        caseFilter = 'assigned';
+        renderCases();
+      }
+      void loadCases(true);
+    }
+  } catch (error) {
+    draft.error = !claiming && (!error.status || error.status >= 500)
+      ? 'Chưa xác nhận được việc gửi. Kiểm tra lại hội thoại trước khi gửi lại. ' + error.message
+      : error.message;
+  } finally {
+    draft.pending = false;
+    if (selectedCase?.id === view.id) {
+      updateActions();
+      await refreshCase(selectedCase, true);
+    }
+  }
+}
+
+reply.oninput = () => { if (selectedCase) selectedCase.draft.text = reply.value; };
+claimButton.onclick = () => submitCaseAction('claim');
+byId('replyForm').onsubmit = event => {
+  event.preventDefault();
+  void submitCaseAction('reply');
+};
+byId('caseSearch').oninput = renderCases;
+byId('caseStageFilter').onchange = byId('caseChannelFilter').onchange = byId('caseCompanyFilter').onchange = renderCases;
+watchCompanyCatalog(() => {
+  updateCompanyOptions(byId('caseCompanyFilter'));
+  renderCases();
+  if (selectedCase?.available && selectedCase.detail) {
+    selectedCase.profileSignature = null;
+    renderCase(selectedCase, selectedCase.detail);
+  }
+}, byId('caseCatalogStatus'));
+byId('caseTabs').onclick = event => {
+  const filter = event.target.closest('[data-cases]');
+  if (!filter) return;
+  caseFilter = filter.dataset.cases;
+  byId('caseListStatus').textContent = '';
+  renderCases();
+};
+employee.onchange = () => {
+  caseRows = null;
+  byId('caseListStatus').textContent = '';
+  if (selectedCase?.id === linkedId) {
+    updateActions();
+  } else {
+    selectedCase = null;
+    resetConversation();
+  }
+  renderCases();
+  if (narrowScreen.matches) showChatView('list');
+  void loadCases(true);
+};
+
+async function refreshConsole(force = false) {
+  if (!principal) {
+    if (initializing) return;
+    initializing = true;
+    try {
+      await loadEmployees();
+      if (linkedId) void selectCase(linkedId);
+    } catch (error) {
+      byId('caseListStatus').textContent = error.message;
+      return;
+    } finally {
+      initializing = false;
+    }
+  } else {
+    void refreshCase(selectedCase, force);
+  }
+  await loadCases(force);
+}
+
+resetConversation();
+renderCases();
+byId('refresh').onclick = () => refreshConsole(true);
+void refreshConsole();
+setInterval(refreshConsole, 5000);
 </script></body></html>

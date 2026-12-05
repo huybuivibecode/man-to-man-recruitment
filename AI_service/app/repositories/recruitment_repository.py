@@ -6,12 +6,34 @@ from typing import Any
 
 from supabase import Client
 
+from app.database.sync import synchronized_database_io
+
 
 class RecruitmentRepository:
     """Database access for multi-company recruitment context."""
 
     def __init__(self, client: Client) -> None:
         self.client = client
+
+    @synchronized_database_io
+    def list_companies(self) -> list[dict[str, Any]]:
+        companies: list[dict[str, Any]] = []
+        page_size = 200
+        while True:
+            offset = len(companies)
+            page = (self.client.table("companies")
+                    .select("id,company_code,company_name,short_name,status")
+                    .order("company_name").order("id")
+                    .range(offset, offset + page_size - 1).execute().data or [])
+            companies.extend(page)
+            if len(page) < page_size:
+                return companies
+
+    @synchronized_database_io
+    def get_company(self, company_code: str) -> dict[str, Any] | None:
+        rows = (self.client.table("companies").select("id,company_code,company_name,status")
+                .eq("company_code", company_code).limit(1).execute().data or [])
+        return rows[0] if rows else None
 
     def list_active_companies(self) -> list[dict[str, Any]]:
         result = (self.client.table("companies")

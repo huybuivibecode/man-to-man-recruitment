@@ -56,6 +56,23 @@ def inbox(
     return service.list_open_handoffs(limit)
 
 
+@router.get("/chat-candidates")
+def chat_candidates(
+    limit: int = Query(default=100, ge=1, le=200),
+    service: ConsultantInboxService = Depends(get_consultant_inbox),
+) -> list[dict[str, Any]]:
+    return service.list_chat_candidates(limit)
+
+
+@router.get("/interviews")
+def interviews(
+    limit: int = Query(default=100, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+    service: ConsultantInboxService = Depends(get_consultant_inbox),
+) -> dict[str, Any]:
+    return service.interview_calendar(limit, offset)
+
+
 @router.get("/conversations/{conversation_id}", dependencies=[Depends(require_local_request)])
 def conversation(
     conversation_id: str,

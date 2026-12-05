@@ -3,6 +3,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from app.agents import RecruitmentReActAgent
 from app.api.dependencies import get_agent
 from app.schemas import ChatRequest, ChatResponse, ChatTraceStep
+from app.utils.web_chat import is_web_chat
 
 
 router = APIRouter(prefix="/chat", tags=["chat"])
@@ -13,6 +14,8 @@ def chat(
     request: ChatRequest,
     agent: RecruitmentReActAgent = Depends(get_agent),
 ) -> ChatResponse:
+    if is_web_chat(request.session_id):
+        raise HTTPException(status_code=403, detail="Hãy sử dụng phiên kiểm thử riêng")
     try:
         result = agent.run(request.message, request.session_id)
     except Exception as error:

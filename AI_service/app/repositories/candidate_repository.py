@@ -5,6 +5,8 @@ from uuid import uuid4
 
 from supabase import Client
 
+from app.utils.web_chat import WEB_SESSION_PREFIX, is_web_chat
+
 
 class CandidateRepository:
     def __init__(self, client: Client) -> None:
@@ -20,10 +22,15 @@ class CandidateRepository:
         )
         if result.data:
             return result.data[0]
+        full_name = "Khách Facebook"
+        if is_web_chat(session_id):
+            full_name = "Ứng viên web"
+        elif session_id.startswith("sim-") or session_id == "tester":
+            full_name = "tester"
         inserted = (
             self.client.table("customers")
             .insert({
-                "full_name": "tester" if session_id.startswith("sim-") or session_id == "tester" else "Khách Facebook",
+                "full_name": full_name,
                 "messenger_id": session_id,
                 "status": "consulting",
             })
@@ -67,13 +74,34 @@ class CandidateRepository:
         }
         return self.client.table("customers").insert(payload).execute().data[0]
 
-    def list_simulated(self, limit: int = 100) -> list[dict[str, Any]]:
-        result = (
+    def list_simulated(self, limit: int = 100, *, include_web: bool = True) -> list[dict[str, Any]]:
+        query = (
             self.client.table("customers")
             .select("id,full_name,phone,email,messenger_id,preferred_company,status,created_at")
             .filter("messenger_id", "not.is", "null")
+        )
+        if not include_web:
+            query = query.not_.like("messenger_id", f"{WEB_SESSION_PREFIX}%")
+        result = query.order("created_at", desc=True).limit(limit).execute()
+        return result.data or []
+
+    def list_chat_candidates(self, limit: int) -> list[dict[str, Any]]:
+        result = (
+            self.client.table("customers")
+            .select(
+                "id,full_name,phone,email,messenger_id,preferred_company,status,created_at,"
+                "conversations!inner(id,messages!inner(id))"
+            )
+            .eq("conversations.messages.sender_type", "customer")
+            .order("updated_at", desc=True, foreign_table="conversations")
+            .limit(1, foreign_table="conversations.messages")
+            .limit(1, foreign_table="conversations")
             .order("created_at", desc=True)
             .limit(limit)
             .execute()
         )
-        return result.data or []
+        return [
+            {"conversation_id": row["conversations"][0]["id"],
+             **{key: value for key, value in row.items() if key != "conversations"}}
+            for row in result.data or []
+        ]

@@ -97,5 +97,21 @@ class KnowledgeRepository:
             document["chunk_count"] = counts.get(str(document.get("id")), 0)
         return documents
 
+    def list_document_chunks(self, document_id: str, offset: int, limit: int) -> dict[str, Any]:
+        result = (
+            self.client.table("knowledge_chunks")
+            .select("chunk_id,chunk_content,section_title:metadata->>section_title", count="exact")
+            .eq("document_id", document_id)
+            .order("metadata->chunk_index", nullsfirst=False)
+            .order("chunk_id")
+            .range(offset, offset + limit - 1)
+            .execute()
+        )
+        if not result.count:
+            document = self.client.table("knowledge_documents").select("id").eq("id", document_id).limit(1).execute()
+            if not document.data:
+                raise LookupError("Không tìm thấy tài liệu")
+        return {"items": result.data or [], "total": result.count or 0}
+
     def delete_document(self, document_id: str) -> None:
         self.client.table("knowledge_documents").delete().eq("id", document_id).execute()

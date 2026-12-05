@@ -1,21 +1,77 @@
 <!doctype html>
 <html lang="vi">
 <head>
-  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Đăng nhập · Man To Man</title>
-  <link rel="stylesheet" href="app.css?v=auth-1">
+  <link rel="stylesheet" href="app.css?v=mtm-1">
+  <link rel="stylesheet" href="workspace.css?v=mtm-1">
 </head>
 <body class="login-page">
   <main class="login-shell">
-    <section class="login-brand"><span class="login-mark">MT</span><div><b>Man To Man</b><small>Recruitment OS</small></div></section>
+    <div class="login-brand">
+      <img class="brand-mark" src="mtm-brand-mark.jpg" alt="">
+      <b>Man To Man Việt Nam</b>
+    </div>
     <section class="login-card">
-      <span class="eyebrow">SECURE WORKSPACE</span><h1>Đăng nhập hệ thống</h1><p>Sử dụng tài khoản được cấp theo vai trò của bạn.</p>
-      <form id="loginForm"><label>Tài khoản<input id="login" autocomplete="username" required autofocus></label><label>Mật khẩu<input id="password" type="password" autocomplete="current-password" required></label><button id="submit" type="submit">Đăng nhập</button><div id="error" class="login-error" hidden></div></form>
+      <h1>Đăng nhập hệ thống</h1>
+      <p>Sử dụng tài khoản được cấp theo vai trò của bạn.</p>
+      <form id="loginForm">
+        <label>Tài khoản<input id="login" autocomplete="username" maxlength="320" required autofocus></label>
+        <label>Mật khẩu<input id="password" type="password" autocomplete="current-password" maxlength="256" required></label>
+        <button id="submit" type="submit">Đăng nhập</button>
+        <div id="error" class="login-error" role="alert" hidden></div>
+      </form>
     </section>
   </main>
+  <script src="ui-common.js?v=mtm-1"></script>
   <script>
-  const form=document.getElementById('loginForm'),error=document.getElementById('error'),button=document.getElementById('submit');
-  form.onsubmit=async event=>{event.preventDefault();button.disabled=true;error.hidden=true;try{const response=await fetch('/api/v1/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',body:JSON.stringify({login:document.getElementById('login').value,password:document.getElementById('password').value})});const data=await response.json();if(!response.ok)throw new Error(data.detail||'Không thể đăng nhập');const requested=new URLSearchParams(location.search).get('next');const home=data.role==='tester'?'/ui/trace.html':'/ui/messenger.html';location.replace(requested||home)}catch(e){error.textContent=e.message;error.hidden=false;button.disabled=false}};
-  fetch('/api/v1/auth/me',{credentials:'same-origin'}).then(async r=>{if(r.ok){const user=await r.json();location.replace(user.role==='tester'?'/ui/trace.html':'/ui/messenger.html')}});
+    const form = document.getElementById('loginForm');
+    const login = document.getElementById('login');
+    const password = document.getElementById('password');
+    const error = document.getElementById('error');
+    const button = document.getElementById('submit');
+    const requested = new URLSearchParams(location.search).get('next');
+    let manualLoginStarted = false;
+
+    function showError(message) {
+      error.textContent = message;
+      error.hidden = false;
+    }
+
+    form.addEventListener('submit', async event => {
+      event.preventDefault();
+      if (button.disabled) return;
+      const username = login.value.trim();
+      if (!username) {
+        showError('Vui lòng nhập tài khoản');
+        login.focus();
+        return;
+      }
+      manualLoginStarted = true;
+      button.disabled = true;
+      button.textContent = 'Đang đăng nhập…';
+      error.hidden = true;
+      try {
+        const user = await api('/api/v1/auth/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ login: username, password: password.value }),
+          redirectOnUnauthorized: false,
+        });
+        location.replace(workspaceDestination(user.role, requested));
+      } catch (failure) {
+        showError(failure.message);
+        button.disabled = false;
+        button.textContent = 'Đăng nhập';
+      }
+    });
+
+    api('/api/v1/auth/me', { redirectOnUnauthorized: false }).then(user => {
+      if (!manualLoginStarted) location.replace(workspaceDestination(user.role, requested));
+    }).catch(failure => {
+      if (!manualLoginStarted && failure.status !== 401) showError(failure.message);
+    });
   </script>
-</body></html>
+</body>
+</html>

@@ -1,17 +1,553 @@
-<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Ứng viên · Man To Man</title><link rel="stylesheet" href="app.css?v=candidate-drawer-1"></head><body class="candidate-page candidate-directory-page">
-<header class="topbar"><div class="brand"><span>Man To Man</span><small>Recruitment OS</small></div><nav class="nav" aria-label="Điều hướng chính"><a href="messenger.html?v=saas-8">Tin nhắn</a><a href="consultant-v2.html?v=saas-8">Tư vấn viên</a><a class="active" href="candidate.html?v=saas-8">Ứng viên</a><a href="email.html?v=saas-8">Email</a><a href="knowledge.html?v=saas-8">Knowledge</a><a href="trace.html?v=saas-8">Trace Lab</a></nav><div class="workspace-account"><span class="account-status"></span><div><b>Recruitment team</b><small>Quản lý ứng viên</small></div><span class="account-avatar">MT</span></div></header>
-<main class="candidate-directory"><section class="directory-heading"><div><span class="eyebrow">CANDIDATE RELATIONSHIP</span><h1>Hồ sơ ứng viên</h1><p>Theo dõi hồ sơ, trạng thái và chủ động liên hệ với ứng viên.</p></div><button id="bulkOpen" class="bulk-primary" disabled><span>✦</span> Gửi tin nhắn hàng loạt <b id="selectedBadge">0</b></button></section><section class="candidate-summary"><article><span>Tổng ứng viên</span><b id="totalCount">—</b></article><article><span>Đang liên hệ</span><b id="contactingCount">—</b></article><article><span>Đã có lịch phỏng vấn</span><b id="interviewCount">—</b></article></section><section class="directory-tools"><div class="candidate-search"><span>⌕</span><input id="search" placeholder="Tìm theo tên, số điện thoại, email hoặc công ty"></div><select id="statusFilter" aria-label="Lọc trạng thái"><option value="all">Tất cả trạng thái</option><option value="consulting">Đang liên hệ</option><option value="interviewed">Đã phỏng vấn</option><option value="closed">Đã đóng</option></select><label class="select-all"><input id="selectAll" type="checkbox"> Chọn tất cả đang hiển thị</label></section><div id="candidateGrid" class="candidate-grid"><div class="directory-empty">Đang tải hồ sơ ứng viên…</div></div></main>
-<div id="detailDrawer" class="candidate-drawer" aria-hidden="true"><button class="drawer-backdrop" id="drawerClose" aria-label="Đóng hồ sơ"></button><aside><div class="drawer-head"><div class="avatar" id="detailAvatar">UV</div><div><span class="eyebrow">HỒ SƠ ỨNG VIÊN</span><h2 id="detailName">Ứng viên</h2><p id="detailOwner">Chưa có tư vấn viên tiếp nhận</p></div><button id="drawerX" class="drawer-x">×</button></div><div id="detailLoading" class="directory-empty">Đang tải hồ sơ…</div><div id="detailContent" hidden><section class="drawer-section"><h3>Thông tin cá nhân</h3><div id="fields" class="drawer-fields"></div></section><section class="drawer-section"><h3>Lịch phỏng vấn</h3><div id="interviews"></div></section><section class="drawer-section"><h3>Trạng thái case</h3><div id="statusSteps" class="status-steps"></div></section><div class="drawer-actions"><a id="openChat" class="button secondary">Mở hội thoại</a><a id="openConsole" class="button">Console tư vấn viên</a></div></div></aside></div>
-<div id="bulkModal" class="bulk-modal" aria-hidden="true"><button class="modal-backdrop" id="bulkClose" aria-label="Đóng"></button><section class="bulk-dialog"><header><div><span class="eyebrow">BULK MESSAGE</span><h2>Gửi tin nhắn hàng loạt</h2><p>Mỗi ứng viên sẽ nhận một tin nhắn riêng trong cuộc hội thoại của họ.</p></div><button id="bulkX" class="drawer-x">×</button></header><div class="recipient-strip"><span id="recipientAvatars"></span><div><b id="recipientCount">0 ứng viên</b><small>Đã chọn để nhận tin</small></div></div><label class="bulk-compose">Nội dung tin nhắn<textarea id="bulkMessage" rows="7" maxlength="5000" placeholder="Ví dụ: Man To Man xin thông báo lịch phỏng vấn mới dành cho bạn..."></textarea><small><span id="bulkChars">0</span>/5000 ký tự</small></label><div class="bulk-guidance"><b>Trước khi gửi</b><span>Kiểm tra nội dung không chứa dữ liệu riêng của một ứng viên. Tin nhắn Facebook thật sẽ được gửi qua Messenger API.</span></div><footer><button id="bulkCancel" class="secondary">Hủy</button><button id="bulkSend">Gửi đến <span id="sendCount">0</span> ứng viên</button></footer><div id="bulkResult" class="bulk-result" hidden></div></section></div>
-<script src="ui-common.js?v=saas-8"></script><script>
-let candidates=[],selected=new Set(),activeConversation=null,currentStatus='contacting';const statusLabels={contacting:'Đang liên hệ',interview_scheduled:'Đã hẹn phỏng vấn',interviewed:'Đã đi phỏng vấn',closed:'Đóng case'};
-function initials(name){return (name||'UV').split(/\s+/).slice(-2).map(v=>v[0]).join('').toUpperCase()}function statusLabel(value){return ({consulting:'Đang liên hệ',new:'Mới',interviewed:'Đã phỏng vấn',hired:'Đã nhận việc',closed:'Đã đóng'})[value]||value||'Đang liên hệ'}function statusClass(value){return value==='interviewed'||value==='hired'?'success':value==='closed'?'neutral':'warning'}
-async function loadCandidates(){try{candidates=await api('/api/v1/test-users');renderSummary();renderCandidates()}catch(error){document.getElementById('candidateGrid').innerHTML=`<div class="directory-empty error-text">${esc(error.message)}</div>`}}function filtered(){const q=document.getElementById('search').value.trim().toLowerCase(),status=document.getElementById('statusFilter').value;return candidates.filter(item=>(status==='all'||item.status===status)&&(!q||[item.full_name,item.phone,item.email,item.preferred_company].some(value=>String(value||'').toLowerCase().includes(q))))}function renderSummary(){document.getElementById('totalCount').textContent=candidates.length;document.getElementById('contactingCount').textContent=candidates.filter(i=>['new','consulting'].includes(i.status)).length;document.getElementById('interviewCount').textContent=candidates.filter(i=>['interviewed','hired'].includes(i.status)).length}
-function renderCandidates(){const items=filtered(),grid=document.getElementById('candidateGrid');if(!items.length){grid.innerHTML='<div class="directory-empty">Không tìm thấy ứng viên phù hợp.</div>';return}grid.innerHTML=items.map(item=>`<article class="candidate-tile ${selected.has(item.messenger_id)?'selected':''}" data-session="${esc(item.messenger_id)}"><label class="candidate-check" title="Chọn ứng viên"><input type="checkbox" ${selected.has(item.messenger_id)?'checked':''}><span></span></label><div class="tile-person"><div class="candidate-avatar">${esc(initials(item.full_name))}</div><div><h3>${esc(item.full_name||'Ứng viên chưa có tên')}</h3><small>${esc(item.phone||item.email||'Chưa có thông tin liên hệ')}</small></div></div><div class="tile-tags"><em class="status ${statusClass(item.status)}">${esc(statusLabel(item.status))}</em><em class="company-tag">${esc(item.preferred_company||'Chưa chọn công ty')}</em></div><div class="tile-meta"><span>Ngày tạo</span><b>${item.created_at?new Intl.DateTimeFormat('vi-VN').format(new Date(item.created_at)):'—'}</b></div><button class="tile-open">Xem hồ sơ <span>→</span></button></article>`).join('');grid.querySelectorAll('.candidate-tile').forEach(card=>{const id=card.dataset.session,box=card.querySelector('input');box.onchange=event=>{event.stopPropagation();box.checked?selected.add(id):selected.delete(id);renderSelection();renderCandidates()};card.querySelector('.tile-open').onclick=()=>openCandidate(id)});renderSelection()}
-function renderSelection(){const count=selected.size;document.getElementById('selectedBadge').textContent=count;document.getElementById('bulkOpen').disabled=!count;document.getElementById('recipientCount').textContent=`${count} ứng viên`;document.getElementById('sendCount').textContent=count;document.getElementById('recipientAvatars').innerHTML=candidates.filter(i=>selected.has(i.messenger_id)).slice(0,5).map(i=>`<i title="${esc(i.full_name)}">${esc(initials(i.full_name))}</i>`).join('')+(count>5?`<i>+${count-5}</i>`:'')}
-async function openCandidate(sessionId){const drawer=document.getElementById('detailDrawer');drawer.classList.add('open');drawer.setAttribute('aria-hidden','false');document.getElementById('detailContent').hidden=true;document.getElementById('detailLoading').hidden=false;try{const data=await api(`/api/v1/test-users/${encodeURIComponent(sessionId)}/history`);if(!data.conversation)throw new Error('Ứng viên chưa có cuộc hội thoại');const c=data.conversation.customers||candidates.find(i=>i.messenger_id===sessionId)||{},ctx=data.context||{};activeConversation=data.conversation.id;currentStatus=data.conversation.case_status||'contacting';document.getElementById('detailName').textContent=c.full_name||'Ứng viên chưa có tên';document.getElementById('detailAvatar').textContent=initials(c.full_name);document.getElementById('detailOwner').textContent=data.conversation.assigned_employee_id?'Đã có tư vấn viên tiếp nhận':'Agent đang tư vấn';const fields=document.getElementById('fields');fields.innerHTML='';field(fields,'Số điện thoại',c.phone);field(fields,'Email',c.email);field(fields,'Công ty quan tâm',c.preferred_company);field(fields,'Ngày sinh',c.date_of_birth||c.birth_year);field(fields,'Học vấn',c.education_level);field(fields,'Ca mong muốn',c.preferred_shift);field(fields,'Thời gian phỏng vấn',c.interview_available_at||c.interview_availability_note);const interviews=document.getElementById('interviews');interviews.innerHTML=(data.interviews||[]).length?(data.interviews||[]).map(i=>`<div class="interview-row"><b>${esc(i.company)}</b><span>${esc(i.scheduled_at||i.availability_note||'Chưa xác định')}</span></div>`).join(''):'<p class="subtle">Chưa có lịch phỏng vấn.</p>';renderStatuses();document.getElementById('openChat').href=`messenger.html?session_id=${encodeURIComponent(sessionId)}`;document.getElementById('openConsole').href=`consultant-v2.html?conversation_id=${activeConversation}`;document.getElementById('detailLoading').hidden=true;document.getElementById('detailContent').hidden=false}catch(error){document.getElementById('detailLoading').innerHTML=`<div class="error-text">${esc(error.message)}</div>`}}
-function renderStatuses(){const node=document.getElementById('statusSteps');node.innerHTML='';Object.entries(statusLabels).forEach(([value,label])=>{const button=document.createElement('button');button.className='status-btn'+(value===currentStatus?' active':'');button.textContent=label;button.onclick=async()=>{if(value==='closed'&&!confirm('Bạn muốn đóng case này?'))return;await api(`/api/v1/consultant/conversations/${activeConversation}/case-status`,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({case_status:value})});currentStatus=value;renderStatuses();loadCandidates()};node.appendChild(button)})}
-function closeDrawer(){document.getElementById('detailDrawer').classList.remove('open');document.getElementById('detailDrawer').setAttribute('aria-hidden','true')}document.getElementById('drawerClose').onclick=closeDrawer;document.getElementById('drawerX').onclick=closeDrawer;function openBulk(){renderSelection();document.getElementById('bulkModal').classList.add('open');document.getElementById('bulkModal').setAttribute('aria-hidden','false');document.getElementById('bulkMessage').focus()}function closeBulk(){document.getElementById('bulkModal').classList.remove('open');document.getElementById('bulkModal').setAttribute('aria-hidden','true')}document.getElementById('bulkOpen').onclick=openBulk;document.getElementById('bulkClose').onclick=closeBulk;document.getElementById('bulkX').onclick=closeBulk;document.getElementById('bulkCancel').onclick=closeBulk;
-document.getElementById('bulkMessage').oninput=event=>document.getElementById('bulkChars').textContent=event.target.value.length;document.getElementById('bulkSend').onclick=async()=>{const message=document.getElementById('bulkMessage').value.trim(),button=document.getElementById('bulkSend');if(!message)return alert('Vui lòng nhập nội dung tin nhắn.');button.disabled=true;try{const result=await api('/api/v1/messenger/bulk-send',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({session_ids:[...selected],message})});const box=document.getElementById('bulkResult');box.hidden=false;box.className=`bulk-result ${result.failed?'partial':'success'}`;box.textContent=`Đã gửi ${result.sent}/${result.requested} ứng viên${result.failed?`. Có ${result.failed} tin gửi lỗi.`:'.'}`;if(!result.failed){selected.clear();document.getElementById('bulkMessage').value='';renderCandidates()}}catch(error){const box=document.getElementById('bulkResult');box.hidden=false;box.className='bulk-result error';box.textContent=error.message}finally{button.disabled=false}};
-document.getElementById('search').oninput=renderCandidates;document.getElementById('statusFilter').onchange=renderCandidates;document.getElementById('selectAll').onchange=event=>{filtered().forEach(i=>event.target.checked?selected.add(i.messenger_id):selected.delete(i.messenger_id));renderCandidates()};loadCandidates().then(()=>{const sessionId=new URLSearchParams(location.search).get('session_id');if(sessionId)openCandidate(sessionId)});
+<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Ứng viên · Man To Man</title><link rel="stylesheet" href="app.css?v=mtm-1">
+  <link rel="stylesheet" href="workspace.css?v=mtm-1"></head><body class="candidate-page candidate-directory-page mtm-workspace">
+<header class="workspace-rail"></header>
+<main class="candidate-directory">
+  <section class="directory-heading">
+    <div><h1>Hồ sơ ứng viên</h1><p>Theo dõi hội thoại và lịch phỏng vấn của ứng viên.</p></div>
+  </section>
+  <section class="candidate-summary" aria-label="Tổng quan ứng viên nhắn tin">
+    <article><span>Ứng viên đã nhắn tin</span><b id="totalCount">—</b></article>
+    <article><span>Đang liên hệ</span><b id="contactingCount">—</b></article>
+    <article><span>Đã phỏng vấn hoặc nhận việc</span><b id="interviewCount">—</b></article>
+  </section>
+  <nav id="candidateViewNav" class="candidate-view-nav" aria-label="Chọn mục ứng viên">
+    <button class="secondary" type="button" aria-controls="candidateChats" aria-pressed="true">Đã nhắn tin</button>
+    <button class="secondary" type="button" aria-controls="candidateCalendar" aria-pressed="false">Lịch phỏng vấn</button>
+  </nav>
+  <div id="candidateSections" class="candidate-sections" data-view="candidateChats">
+    <section id="candidateChats" class="candidate-section" aria-labelledby="candidateChatTitle">
+      <header class="candidate-section-head">
+        <h2 id="candidateChatTitle">Ứng viên nhắn tin</h2>
+        <button id="bulkOpen" class="bulk-primary" type="button" disabled>Gửi tin nhắn hàng loạt <b id="selectedBadge">0</b></button>
+      </header>
+      <div class="directory-tools">
+        <div class="candidate-search"><span aria-hidden="true">⌕</span><input id="search" aria-label="Tìm ứng viên" placeholder="Tìm theo tên, số điện thoại, email hoặc công ty"></div>
+        <select id="statusFilter" aria-label="Lọc trạng thái ứng viên">
+          <option value="all">Tất cả trạng thái</option>
+          <option value="new">Mới</option>
+          <option value="consulting">Đang liên hệ</option>
+          <option value="interviewed">Đã phỏng vấn</option>
+          <option value="hired">Đã nhận việc</option>
+          <option value="rejected">Đã từ chối</option>
+          <option value="closed" hidden>Đã đóng</option>
+        </select>
+        <select id="candidateCompany" aria-label="Lọc công ty quan tâm"><option value="">Tất cả công ty</option></select>
+        <p id="candidateCatalogStatus" class="company-feedback" role="status" hidden></p><label class="select-all"><input id="selectAll" type="checkbox" disabled> Chọn tất cả đang hiển thị</label>
+      </div>
+      <div id="listFeedback" class="directory-empty">
+        <p id="listMessage" role="status">Đang tải hồ sơ ứng viên…</p><button id="listRetry" type="button" hidden>Thử lại</button>
+      </div>
+      <div id="candidateGrid" class="candidate-grid"></div>
+    </section>
+    <section id="candidateCalendar" class="candidate-section" aria-labelledby="calendarTitle">
+      <header class="candidate-section-head">
+        <h2 id="calendarTitle">Đã hẹn phỏng vấn</h2>
+        <button id="refreshInterviews" type="button" class="secondary">Làm mới lịch</button>
+      </header>
+      <div class="page-filters calendar-filters">
+        <label>Ngày hẹn<input id="calendarDateFilter" type="date"></label>
+        <label>Công ty<select id="calendarCompanyFilter"><option value="">Tất cả công ty</option></select></label>
+      </div>
+      <p id="calendarStatus" class="subtle calendar-status" role="status">Đang tải lịch phỏng vấn…</p>
+      <div id="interviewCalendar" class="interview-calendar"></div>
+      <button id="moreInterviews" type="button" class="secondary calendar-more" hidden>Xem thêm lịch</button>
+    </section>
+  </div>
+</main>
+<div id="detailDrawer" class="candidate-drawer" aria-hidden="true"><button class="drawer-backdrop" id="drawerClose" type="button" tabindex="-1" aria-label="Đóng hồ sơ"></button><aside><div class="drawer-head"><div class="avatar" id="detailAvatar">UV</div><div><span class="eyebrow">HỒ SƠ ỨNG VIÊN</span><h2 id="detailName">Ứng viên</h2><p id="detailOwner">Chưa có tư vấn viên tiếp nhận</p></div><button id="drawerX" class="drawer-x" aria-label="Đóng hồ sơ">×</button></div><div id="detailLoading" class="directory-empty"><p id="detailMessage" role="status">Đang tải hồ sơ…</p><button id="detailRetry" type="button" hidden>Thử lại</button></div><div id="detailContent" hidden><section class="drawer-section"><h3>Thông tin cá nhân</h3><div id="fields" class="drawer-fields"></div></section><section class="drawer-section"><h3>Lịch phỏng vấn</h3><div id="interviews"></div></section><section class="drawer-section"><h3>Trạng thái case</h3><p id="statusFeedback" class="subtle" role="status" hidden></p><div id="statusSteps" class="status-steps"></div></section><div class="drawer-actions"><a id="openChat" class="button secondary">Mở hội thoại</a><a id="openConsole" class="button">Console tư vấn viên</a></div></div></aside></div>
+<div id="bulkModal" class="bulk-modal" aria-hidden="true"><button class="modal-backdrop" id="bulkClose" type="button" tabindex="-1" aria-label="Đóng"></button><section class="bulk-dialog"><header><div><span class="eyebrow">BULK MESSAGE</span><h2>Gửi tin nhắn hàng loạt</h2><p>Mỗi ứng viên sẽ nhận một tin nhắn riêng trong cuộc hội thoại của họ.</p></div><button id="bulkX" class="drawer-x" aria-label="Đóng cửa sổ gửi tin">×</button></header><div class="recipient-strip"><span id="recipientAvatars"></span><div><b id="recipientCount">0 ứng viên</b><small>Đã chọn để nhận tin</small></div></div><label class="bulk-compose">Nội dung tin nhắn<textarea id="bulkMessage" rows="7" maxlength="5000" placeholder="Ví dụ: Man To Man xin thông báo lịch phỏng vấn mới dành cho bạn..."></textarea><small><span id="bulkChars">0</span>/5000 ký tự</small></label><div class="bulk-guidance"><b>Trước khi gửi</b><span>Kiểm tra nội dung không chứa dữ liệu riêng của một ứng viên. Tin nhắn Facebook thật sẽ được gửi qua Messenger API.</span></div><footer><button id="bulkCancel" class="secondary">Hủy</button><button id="bulkSend" disabled>Gửi đến <span id="sendCount">0</span> ứng viên</button></footer><div id="bulkResult" class="bulk-result" role="status" hidden></div></section></div>
+<script src="ui-common.js?v=mtm-1"></script><script>
+const byId = id => document.getElementById(id);
+const candidateStatuses = {
+  new: 'Mới', consulting: 'Đang liên hệ', interviewed: 'Đã phỏng vấn',
+  hired: 'Đã nhận việc', rejected: 'Đã từ chối', closed: 'Đã đóng',
+};
+const caseStatuses = {
+  contacting: 'Đang liên hệ', interview_scheduled: 'Đã hẹn phỏng vấn',
+  interviewed: 'Đã đi phỏng vấn', closed: 'Đóng case',
+};
+const interviewStatuses = {
+  scheduled: 'Đã lên lịch', attended: 'Đã tham dự',
+  no_show: 'Không tham dự', cancelled: 'Đã hủy',
+};
+const dateFormat = new Intl.DateTimeFormat('vi-VN');
+const calendarDay = new Intl.DateTimeFormat('vi-VN', {
+  timeZone: 'Asia/Ho_Chi_Minh', weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric',
+});
+const calendarTime = new Intl.DateTimeFormat('vi-VN', {
+  timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+});
+const calendarDateKey = new Intl.DateTimeFormat('vi-VN', {
+  timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit',
+});
+const selected = new Set();
+const pendingSaves = new Map();
+const bulkLimit = 100;
+const calendar = { items: [], pending: [], offset: 0, hasMore: false, request: 0 };
+let candidates = null;
+let listRequest = 0;
+let activeDetail = null;
+let drawerTrigger = null;
+let bulkPending = false;
+
+function initials(name) {
+  return String(name || '').trim().split(/\s+/).slice(-2)
+    .map(part => part[0]).join('').toUpperCase() || 'UV';
+}
+
+function createdDate(value) {
+  const date = new Date(value);
+  return value && Number.isFinite(date.getTime()) ? dateFormat.format(date) : '—';
+}
+
+function statusClass(status) {
+  if (['interviewed', 'hired'].includes(status)) return 'success';
+  if (status === 'rejected') return 'danger';
+  return status === 'closed' ? 'neutral' : 'warning';
+}
+
+async function loadCandidates() {
+  const request = ++listRequest;
+  byId('listFeedback').hidden = false;
+  byId('listMessage').textContent = candidates ? 'Đang cập nhật danh sách…' : 'Đang tải hồ sơ ứng viên…';
+  byId('listRetry').hidden = true;
+  try {
+    const rows = await api('/api/v1/consultant/chat-candidates');
+    if (request !== listRequest) return;
+    if (!Array.isArray(rows)) throw new Error('Danh sách ứng viên trả về không hợp lệ.');
+    candidates = rows;
+    updateCompanyOptions(byId('candidateCompany'), rows.map(item => item.preferred_company));
+    const sessionIds = new Set(rows.map(item => item.messenger_id));
+    for (const id of selected) {
+      if (!sessionIds.has(id)) selected.delete(id);
+    }
+    const filter = byId('statusFilter');
+    const closed = filter.querySelector('[value="closed"]');
+    closed.hidden = !rows.some(item => item.status === 'closed');
+    if (closed.hidden && filter.value === 'closed') filter.value = 'all';
+    byId('totalCount').textContent = rows.length;
+    byId('contactingCount').textContent = rows.filter(item => item.status === 'consulting').length;
+    byId('interviewCount').textContent = rows.filter(item => ['interviewed', 'hired'].includes(item.status)).length;
+    renderCandidates();
+    byId('listFeedback').hidden = true;
+  } catch (error) {
+    if (request !== listRequest) return;
+    byId('listMessage').textContent = (candidates ? 'Không thể cập nhật danh sách. ' : 'Không thể tải danh sách. ') + error.message;
+    byId('listRetry').hidden = false;
+  }
+}
+
+function filteredCandidates() {
+  const query = byId('search').value;
+  const status = byId('statusFilter').value;
+  const company = byId('candidateCompany').value;
+  return (candidates || []).filter(item => (status === 'all' || item.status === status) &&
+    (!company || company === companyKey(item.preferred_company)) &&
+    matchesSearch(query, item.full_name, item.phone, item.email, companyLabel(item.preferred_company), item.preferred_company));
+}
+
+function renderCandidates() {
+  if (!candidates) return;
+  const items = filteredCandidates();
+  const grid = byId('candidateGrid');
+  grid.innerHTML = items.length ? items.map(item => {
+    const name = item.full_name?.trim() || 'Ứng viên chưa có tên';
+    const checked = selected.has(item.messenger_id);
+    return `<article class="candidate-tile${checked ? ' selected' : ''}">
+      <label class="candidate-check" title="Chọn ứng viên">
+        <input type="checkbox" aria-label="Chọn ${esc(name)}" ${checked ? 'checked' : ''} ${item.messenger_id ? '' : 'disabled'}><span></span>
+      </label>
+      <div class="tile-person"><div class="candidate-avatar">${esc(initials(item.full_name))}</div>
+        <div><h3>${esc(name)}</h3><small>${esc(item.phone || item.email || 'Chưa có thông tin liên hệ')}</small></div>
+      </div>
+      <div class="tile-tags"><em class="status ${statusClass(item.status)}">${esc(candidateStatuses[item.status] || item.status || 'Chưa rõ')}</em>
+        <em class="company-tag">${esc(item.preferred_company || 'Chưa chọn công ty')}</em>
+      </div>
+      <div class="tile-meta"><span>Ngày tạo</span><b>${createdDate(item.created_at)}</b></div>
+      <button class="tile-open" type="button">Xem hồ sơ <span>→</span></button>
+    </article>`;
+  }).join('') : '<div class="directory-empty">Không tìm thấy ứng viên phù hợp.</div>';
+
+  grid.querySelectorAll('.candidate-tile').forEach((card, index) => {
+    const { messenger_id: sessionId, conversation_id: conversationId } = items[index];
+    const box = card.querySelector('input');
+    box.onchange = () => {
+      if (box.checked) selected.add(sessionId);
+      else selected.delete(sessionId);
+      card.classList.toggle('selected', box.checked);
+      renderSelection(items);
+    };
+    const button = card.querySelector('.tile-open');
+    button.onclick = () => openCandidate({sessionId, conversationId}, button);
+  });
+  renderSelection(items);
+}
+
+function renderSelection(items = filteredCandidates()) {
+  const count = selected.size;
+  const eligible = items.filter(item => item.messenger_id);
+  const checked = eligible.filter(item => selected.has(item.messenger_id)).length;
+  const selectAll = byId('selectAll');
+  selectAll.disabled = !eligible.length;
+  selectAll.checked = eligible.length > 0 && checked === eligible.length;
+  selectAll.indeterminate = checked > 0 && checked < eligible.length;
+  byId('selectedBadge').textContent = count;
+  byId('bulkOpen').disabled = !count;
+  byId('recipientCount').textContent = count + ' ứng viên';
+  byId('sendCount').textContent = count;
+  byId('recipientAvatars').innerHTML = (candidates || []).filter(item => selected.has(item.messenger_id))
+    .slice(0, 5).map(item => `<i title="${esc(item.full_name)}">${esc(initials(item.full_name))}</i>`).join('')
+    + (count > 5 ? `<i>+${count - 5}</i>` : '');
+  renderBulkControls();
+}
+
+function interviewTime(item) {
+  return item.scheduled_at ? Date.parse(item.scheduled_at) : NaN;
+}
+
+function renderCalendar() {
+  const groups = new Map();
+  const undated = [];
+  const all = [...calendar.items, ...calendar.pending];
+  const company = byId('calendarCompanyFilter');
+  updateCompanyOptions(company, all.map(item => item.company));
+  const date = byId('calendarDateFilter').value;
+  const interviews = all.filter(item => {
+    if (company.value && companyKey(item.company) !== company.value) return false;
+    if (!date) return true;
+    const time = interviewTime(item);
+    if (!Number.isFinite(time)) return false;
+    const parts = Object.fromEntries(calendarDateKey.formatToParts(time).map(part => [part.type, part.value]));
+    return [parts.year, parts.month, parts.day].join('-') === date;
+  }).sort((a, b) => (interviewTime(b) || 0) - (interviewTime(a) || 0));
+  for (const item of interviews) {
+    const time = interviewTime(item);
+    if (!Number.isFinite(time)) {
+      undated.push(item);
+      continue;
+    }
+    const day = calendarDay.format(time);
+    if (!groups.has(day)) groups.set(day, []);
+    groups.get(day).push(item);
+  }
+  if (undated.length) groups.set('Chưa có ngày giờ cụ thể', undated);
+
+  const list = byId('interviewCalendar');
+  list.innerHTML = [...groups].map(([day, items]) => `
+    <section class="calendar-day">
+      <h3>${esc(day)}</h3>
+      <ul>${items.map(item => {
+        const time = interviewTime(item);
+        const company = companyLabel(item.company);
+        return `<li><button class="secondary calendar-entry" type="button">
+          <span class="calendar-time">${Number.isFinite(time) ? calendarTime.format(time) : 'Chưa rõ'}</span>
+          <span class="calendar-person"><strong>${esc(item.candidate_name || 'Ứng viên chưa có tên')}</strong>
+            ${company ? `<small>${esc(company)}</small>` : ''}
+            ${!Number.isFinite(time) && item.availability_note ? `<small>${esc(item.availability_note)}</small>` : ''}
+          </span><span aria-hidden="true">›</span>
+        </button></li>`;
+      }).join('')}</ul>
+    </section>`).join('');
+  const ordered = [...groups.values()].flat();
+  list.querySelectorAll('.calendar-entry').forEach((button, index) => {
+    const item = ordered[index];
+    button.onclick = () => openCandidate({ conversationId: item.conversation_id, sessionId: item.session_id }, button);
+  });
+  byId('calendarStatus').textContent = ordered.length ? '' : all.length
+    ? 'Không tìm thấy lịch phù hợp trong danh sách đã tải.' : 'Chưa có ứng viên nào được hẹn phỏng vấn.';
+}
+
+async function loadInterviews(append = false) {
+  const request = ++calendar.request;
+  const offset = append ? calendar.offset : 0;
+  const refresh = byId('refreshInterviews');
+  const more = byId('moreInterviews');
+  const status = byId('calendarStatus');
+  refresh.disabled = more.disabled = true;
+  status.textContent = 'Đang tải lịch phỏng vấn…';
+  try {
+    const { items, pending, has_more: hasMore } = await api(`/api/v1/consultant/interviews?offset=${offset}`);
+    if (request !== calendar.request) return;
+    const merged = append ? [...calendar.items, ...items] : items;
+    calendar.items = [...new Map(merged.map(item => [item.id, item])).values()];
+    if (!append) calendar.pending = pending;
+    calendar.offset = offset + items.length;
+    calendar.hasMore = hasMore;
+    renderCalendar();
+  } catch (error) {
+    if (request === calendar.request) status.textContent = 'Không tải được lịch. ' + error.message;
+  } finally {
+    if (request === calendar.request) {
+      refresh.disabled = more.disabled = false;
+      more.hidden = !calendar.hasMore;
+    }
+  }
+}
+
+async function openCandidate(target, trigger = drawerTrigger) {
+  const detail = {...target};
+  const {sessionId, conversationId} = detail;
+  activeDetail = detail;
+  drawerTrigger = trigger;
+  const drawer = byId('detailDrawer');
+  drawer.classList.add('open');
+  drawer.setAttribute('aria-hidden', 'false');
+  byId('drawerX').focus();
+  byId('detailName').textContent = 'Ứng viên';
+  byId('detailAvatar').textContent = 'UV';
+  byId('detailOwner').textContent = '';
+  byId('detailContent').hidden = true;
+  byId('detailLoading').hidden = false;
+  byId('detailMessage').textContent = 'Đang tải hồ sơ…';
+  byId('detailRetry').hidden = true;
+  byId('statusFeedback').hidden = true;
+  try {
+    const save = conversationId ? pendingSaves.get(conversationId) :
+      [...pendingSaves.values()].find(item => item.sessionId === sessionId);
+    if (save) await save.promise.catch(() => {});
+    if (activeDetail !== detail) return;
+    const path = conversationId ? `/api/v1/consultant/conversations/${encodeURIComponent(conversationId)}` :
+      `/api/v1/test-users/${encodeURIComponent(sessionId)}/history`;
+    const [data, principal] = await Promise.all([api(path), getWorkspaceUser().catch(() => null)]);
+    if (activeDetail !== detail) return;
+    if (!data.conversation && !candidates && sessionId) {
+      await listLoad;
+    }
+    if (activeDetail !== detail) return;
+    const conversation = data.conversation;
+    let directoryItem = candidates?.find(item => (sessionId && item.messenger_id === sessionId) ||
+      (conversation && item.id === conversation.customer_id));
+    if (!conversation && !directoryItem && sessionId) {
+      const users = await api('/api/v1/test-users');
+      if (activeDetail !== detail) return;
+      directoryItem = users.find(item => item.messenger_id === sessionId);
+    }
+    const candidate = conversation?.customers || directoryItem;
+    if (!conversation && !candidate) throw new Error('Không tìm thấy hồ sơ ứng viên.');
+
+    detail.conversationId = conversation?.id;
+    detail.sessionId = candidate?.messenger_id || sessionId || directoryItem?.messenger_id;
+    detail.caseStatus = conversation?.case_status || (conversation?.status === 'closed' ? 'closed' : 'contacting');
+    detail.canEditStatus = principal?.role === 'admin' ||
+      (principal?.role === 'recruiter' && principal.employee_id === conversation?.assigned_employee_id);
+    byId('detailName').textContent = candidate?.full_name?.trim() || 'Ứng viên chưa có tên';
+    byId('detailAvatar').textContent = initials(candidate?.full_name);
+    byId('detailOwner').textContent = !conversation ? 'Ứng viên chưa có cuộc hội thoại' :
+      conversation.assigned_employee_id ? 'Đã có tư vấn viên tiếp nhận' : 'Chưa có tư vấn viên tiếp nhận';
+
+    const fields = byId('fields');
+    fields.replaceChildren();
+    field(fields, 'Số điện thoại', candidate?.phone);
+    field(fields, 'Email', candidate?.email);
+    field(fields, 'Công ty quan tâm', companyLabel(candidate?.preferred_company));
+    field(fields, 'Ngày sinh', candidate?.date_of_birth || candidate?.birth_year);
+    field(fields, 'Học vấn', candidate?.education_level);
+    field(fields, 'Ca mong muốn', candidate?.preferred_shift);
+    field(fields, 'Thời gian có thể phỏng vấn', fmtDate(candidate?.interview_available_at) || candidate?.interview_availability_note);
+
+    const interviews = data.interviews || [];
+    byId('interviews').innerHTML = interviews.length ? interviews.map(item => {
+      const when = fmtDate(item.scheduled_at) || item.availability_note || 'Chưa xác định';
+      const status = interviewStatuses[item.status];
+      return `<div class="interview-row"><b>${esc(item.company)}</b><span>${esc(status ? status + ' · ' + when : when)}</span></div>`;
+    }).join('') :
+      '<p class="subtle">Chưa có lịch phỏng vấn.</p>';
+    const openChat = byId('openChat');
+    openChat.hidden = !detail.sessionId;
+    if (detail.sessionId) openChat.href = `messenger.html?session_id=${encodeURIComponent(detail.sessionId)}`;
+    const openConsole = byId('openConsole');
+    openConsole.hidden = !detail.conversationId;
+    if (detail.conversationId) openConsole.href = `consultant-v2.html?conversation_id=${encodeURIComponent(detail.conversationId)}`;
+    if (detail.conversationId && !detail.canEditStatus) {
+      const feedback = byId('statusFeedback');
+      feedback.textContent = principal
+        ? 'Chỉ tư vấn viên tiếp nhận hoặc quản trị viên được đổi trạng thái.'
+        : 'Chưa xác minh được quyền đổi trạng thái.';
+      feedback.hidden = false;
+    }
+    renderStatuses(detail);
+    byId('detailLoading').hidden = true;
+    byId('detailContent').hidden = false;
+  } catch (error) {
+    if (activeDetail !== detail) return;
+    byId('detailMessage').textContent = error.message;
+    byId('detailRetry').hidden = false;
+  }
+}
+
+function renderStatuses(detail) {
+  const steps = byId('statusSteps');
+  steps.replaceChildren();
+  if (!detail.conversationId) {
+    steps.textContent = 'Chưa có trạng thái case.';
+    return;
+  }
+  for (const [value, label] of Object.entries(caseStatuses)) {
+    const button = document.createElement('button');
+    const active = value === detail.caseStatus;
+    button.type = 'button';
+    button.className = 'status-btn' + (active ? ' active' : '');
+    button.setAttribute('aria-pressed', String(active));
+    button.disabled = active || !detail.canEditStatus || pendingSaves.has(detail.conversationId);
+    button.textContent = label;
+    button.onclick = () => saveStatus(detail, value);
+    steps.appendChild(button);
+  }
+}
+
+async function saveStatus(detail, value) {
+  if (!detail.canEditStatus) return;
+  const {conversationId, sessionId} = detail;
+  if (activeDetail !== detail || pendingSaves.has(conversationId) || value === detail.caseStatus) return;
+  if (value === 'closed' && !confirm('Bạn muốn đóng case này?')) return;
+  const feedback = byId('statusFeedback');
+  feedback.hidden = false;
+  feedback.textContent = 'Đang cập nhật trạng thái…';
+  const promise = api(`/api/v1/consultant/conversations/${encodeURIComponent(conversationId)}/case-status`, {
+    method: 'PATCH', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({case_status: value}),
+  });
+  pendingSaves.set(conversationId, {sessionId, promise});
+  renderStatuses(detail);
+  try {
+    const result = await promise;
+    detail.caseStatus = result.case_status;
+    if (activeDetail === detail) feedback.hidden = true;
+    listLoad = loadCandidates();
+    void loadInterviews();
+  } catch (error) {
+    if (activeDetail === detail) feedback.textContent = 'Không thể cập nhật trạng thái. ' + error.message;
+  } finally {
+    pendingSaves.delete(conversationId);
+    if (activeDetail === detail) renderStatuses(detail);
+  }
+}
+
+function closeDrawer() {
+  activeDetail = null;
+  (drawerTrigger?.isConnected ? drawerTrigger : byId('search')).focus();
+  drawerTrigger = null;
+  byId('detailDrawer').classList.remove('open');
+  byId('detailDrawer').setAttribute('aria-hidden', 'true');
+}
+
+function renderBulkControls() {
+  const input = byId('bulkMessage');
+  byId('bulkChars').textContent = input.value.length;
+  byId('bulkSend').disabled = bulkPending || !selected.size || selected.size > bulkLimit || !input.value.trim();
+  input.disabled = bulkPending;
+  for (const id of ['bulkClose', 'bulkX', 'bulkCancel']) byId(id).disabled = bulkPending;
+}
+
+function openBulk() {
+  if (!selected.size) return;
+  renderSelection();
+  byId('bulkResult').hidden = true;
+  if (selected.size > bulkLimit) showBulkResult('Mỗi lần chỉ được gửi tối đa 100 ứng viên.', 'error');
+  byId('bulkModal').classList.add('open');
+  byId('bulkModal').setAttribute('aria-hidden', 'false');
+  byId('bulkMessage').focus();
+}
+
+function closeBulk() {
+  if (bulkPending) return;
+  (byId('bulkOpen').disabled ? byId('search') : byId('bulkOpen')).focus();
+  byId('bulkModal').classList.remove('open');
+  byId('bulkModal').setAttribute('aria-hidden', 'true');
+}
+
+function showBulkResult(message, type) {
+  const box = byId('bulkResult');
+  box.className = 'bulk-result ' + type;
+  box.textContent = message;
+  box.hidden = false;
+}
+
+async function sendBulk() {
+  if (byId('bulkSend').disabled) return;
+  const input = byId('bulkMessage');
+  const sessionIds = [...selected];
+  bulkPending = true;
+  renderBulkControls();
+  showBulkResult('Đang gửi tin nhắn…', '');
+  try {
+    const result = await api('/api/v1/messenger/bulk-send', {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({session_ids: sessionIds, message: input.value.trim()}),
+    });
+    for (const item of result.results) {
+      if (item.status === 'sent') selected.delete(item.session_id);
+    }
+    showBulkResult(`Đã gửi ${result.sent}/${result.requested} ứng viên.` +
+      (result.failed ? ` Có ${result.failed} lượt báo lỗi. Hãy kiểm tra hội thoại trước khi gửi lại.` : ''),
+      result.failed ? (result.sent ? 'partial' : 'error') : 'success');
+    if (!result.failed && !selected.size) input.value = '';
+    renderCandidates();
+  } catch (error) {
+    showBulkResult('Không nhận được kết quả gửi. Hãy kiểm tra hội thoại trước khi gửi lại. ' + error.message, 'error');
+  } finally {
+    bulkPending = false;
+    renderBulkControls();
+  }
+}
+
+byId('listRetry').onclick = () => { listLoad = loadCandidates(); };
+byId('detailRetry').onclick = () => {
+  if (!candidates && !byId('listRetry').hidden) listLoad = loadCandidates();
+  openCandidate(activeDetail);
+};
+byId('drawerClose').onclick = byId('drawerX').onclick = closeDrawer;
+byId('bulkOpen').onclick = openBulk;
+byId('bulkClose').onclick = byId('bulkX').onclick = byId('bulkCancel').onclick = closeBulk;
+byId('bulkMessage').oninput = renderBulkControls;
+byId('bulkSend').onclick = sendBulk;
+document.addEventListener('keydown', event => {
+  if (event.key !== 'Escape' || event.isComposing || event.defaultPrevented ||
+      event.target.closest?.('dialog[open]')) return;
+  if (byId('bulkModal').classList.contains('open')) {
+    event.preventDefault();
+    closeBulk();
+  } else if (activeDetail) {
+    event.preventDefault();
+    closeDrawer();
+  }
+});
+byId('search').oninput = byId('statusFilter').onchange = byId('candidateCompany').onchange = renderCandidates;
+byId('calendarDateFilter').onchange = byId('calendarCompanyFilter').onchange = () => {
+  if (calendar.request && !byId('refreshInterviews').disabled) renderCalendar();
+};
+byId('selectAll').onchange = event => {
+  for (const item of filteredCandidates()) {
+    if (!item.messenger_id) continue;
+    if (event.target.checked) selected.add(item.messenger_id);
+    else selected.delete(item.messenger_id);
+  }
+  renderCandidates();
+};
+
+const params = new URLSearchParams(location.search);
+const sessionId = params.get('session_id');
+const conversationId = params.get('conversation_id');
+const candidateViewNav = byId('candidateViewNav');
+function showCandidateSection(id) {
+  byId('candidateSections').dataset.view = id;
+  for (const button of candidateViewNav.querySelectorAll('button')) {
+    button.setAttribute('aria-pressed', String(button.getAttribute('aria-controls') === id));
+  }
+}
+candidateViewNav.addEventListener('click', event => {
+  const button = event.target.closest('button');
+  if (button) showCandidateSection(button.getAttribute('aria-controls'));
+});
+byId('refreshInterviews').onclick = () => loadInterviews();
+byId('moreInterviews').onclick = () => loadInterviews(true);
+if (params.get('view') === 'interviews') showCandidateSection('candidateCalendar');
+watchCompanyCatalog(() => {
+  updateCompanyOptions(byId('candidateCompany'), (candidates || []).map(item => item.preferred_company));
+  renderCalendar();
+  renderCandidates();
+}, byId('candidateCatalogStatus'));
+let listLoad = loadCandidates();
+void loadInterviews();
+if (conversationId) openCandidate({conversationId});
+else if (sessionId) openCandidate({sessionId});
 </script></body></html>

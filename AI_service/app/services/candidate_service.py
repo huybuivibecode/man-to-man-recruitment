@@ -173,6 +173,9 @@ class CandidateService:
         conversation = self.conversations.get_or_create(customer["id"], session_id)
         stored_context = self.conversations.get_context(conversation["id"])
         history = self.conversations.recent_messages(conversation["id"])
+        snapshot = stored_context.get("context_snapshot") or {}
+        if history and str(history[-1].get("id")) == snapshot.get("pending_user_message_id"):
+            history = history[:-1]
         llm_history = _history_for_llm(history)
         if (
             llm_history
@@ -188,7 +191,6 @@ class CandidateService:
         )
         stored_company = customer.get("preferred_company")
         active_company = mentioned_company or stored_company
-        snapshot = stored_context.get("context_snapshot") or {}
         job_contexts = self.recruitment.list_conversation_contexts(conversation["id"]) if self.recruitment else []
         active_job_context = next((item for item in job_contexts if item.get("is_active")), None)
         active_job = (active_job_context or {}).get("job_openings")

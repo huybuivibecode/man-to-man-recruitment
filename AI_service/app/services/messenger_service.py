@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING, Any
 
 from app.database.sync import synchronized_database_io
 from app.repositories import CandidateRepository, ConversationRepository, EmployeeRepository
+from app.utils.web_chat import is_web_chat
 
 if TYPE_CHECKING:
     from app.agents import RecruitmentReActAgent
@@ -28,14 +29,20 @@ class MessengerService:
         conversation = detail["conversation"]
         employee_id = conversation.get("assigned_employee_id")
         employee = self.employees.get(employee_id) if employee_id else None
+        job_contexts = conversation.get("conversation_job_contexts") or []
+        job = job_contexts[0].get("job_openings") if job_contexts else None
         return {
             "mode": conversation.get("chat_mode") or "agent",
+            "conversation_status": conversation.get("status"),
             "assignment": ({
                 "employee_id": employee_id,
                 "employee_name": employee.get("full_name"),
                 "accepted_at": conversation.get("assigned_at"),
             } if employee else None),
             "case_status": conversation.get("case_status") or "contacting",
+            "platform": conversation.get("platform"),
+            "customer": conversation.get("customers"),
+            "job": job,
             "conversation_id": conversation["id"],
             "markers": snapshot.get("markers") or {},
             "messages": detail.get("messages") or [],
@@ -77,6 +84,8 @@ class MessengerService:
         conversation = self.conversations.get_or_create(customer["id"], session_id)
         context = self.conversations.get_context(conversation["id"])
         snapshot = context.get("context_snapshot") or {}
+        if is_web_chat(session_id):
+            snapshot = {key: value for key, value in snapshot.items() if key != "pending_user_message_id"}
         safe_error = str(error)[:2_000]
         summary = "AI Agent gặp lỗi trong khi xử lý tin nhắn. Cần tư vấn viên tiếp nhận."
         ticket = self.conversations.create_handoff(
@@ -129,6 +138,7 @@ class MessengerService:
         conversation = self.conversations.get_or_create(customer["id"], session_id)
         snapshot = self.conversations.get_context(conversation["id"]).get("context_snapshot") or {}
         mode = conversation.get("chat_mode") or "agent"
+        web_chat = is_web_chat(session_id)
         display_message = clean_message or f"[Đã gửi hình ảnh: {attachment.get('name', 'image')}]"
 
         if external_message_id:
@@ -145,18 +155,22 @@ class MessengerService:
                 "context_snapshot": snapshot
             })
 
-        if mode == "consultant" and conversation.get("assigned_employee_id"):
+        if (mode == "consultant" and conversation.get("assigned_employee_id")) or (
+            web_chat and conversation.get("status") == "handoff"
+        ):
             metadata = {"attachment": attachment} if attachment else {}
+            if web_chat:
+                metadata["source"] = "web-chat"
             self.conversations.append_customer_message(
                 conversation["id"], display_message, metadata, external_message_id
             )
             return {"mode": "consultant", "reply": None, "assignment": snapshot.get("assignment")}
 
         if external_message_id:
+            source = "web-chat" if web_chat else "facebook"
             inbound = self.conversations.append_customer_message(
                 conversation["id"], display_message,
-                {"attachment": attachment, "source": "facebook"} if attachment
-                else {"source": "facebook"},
+                {"attachment": attachment, "source": source} if attachment else {"source": source},
                 external_message_id,
             )
             self.conversations.update_context(conversation["id"], {
@@ -195,7 +209,7 @@ class MessengerService:
             try:
                 customer = self.candidates.get_or_create_tester(session_id)
                 conversation = self.conversations.get_or_create(customer["id"], session_id)
-                if not session_id.startswith("sim-") and session_id != "tester":
+                if not is_web_chat(session_id) and not session_id.startswith("sim-") and session_id != "tester":
                     # Facebook delivery must succeed before the local record is marked sent.
                     self.facebook.send_text(session_id, clean_message)
                 self.conversations.append_employee_message(

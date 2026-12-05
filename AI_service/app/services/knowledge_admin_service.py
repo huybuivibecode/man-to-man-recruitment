@@ -9,6 +9,7 @@ from typing import Any
 
 import yaml
 
+from app.database.sync import synchronized_database_io
 from app.repositories import KnowledgeRepository
 from app.services.knowledge_ingestion_service import KnowledgeIngestionService
 
@@ -37,6 +38,10 @@ class KnowledgeAdminService:
     def list_documents(self) -> list[dict[str, Any]]:
         return self.repository.list_documents()
 
+    @synchronized_database_io
+    def list_document_chunks(self, document_id: str, offset: int, limit: int) -> dict[str, Any]:
+        return self.repository.list_document_chunks(document_id, offset, limit)
+
     def create_job(
         self,
         *,
@@ -46,6 +51,7 @@ class KnowledgeAdminService:
         content: str,
         source_name: str | None,
         actor_name: str,
+        company_id: str | None = None,
     ) -> str:
         job_id = uuid.uuid4().hex
         now = datetime.now(timezone.utc).isoformat()
@@ -64,12 +70,16 @@ class KnowledgeAdminService:
                 "updated_at": now,
             }
         file_stem = self._slug(Path(source_name or title).stem)
+        if company not in {"all", "murata", "daiwa"}:
+            file_stem = f"{company}-{file_stem}"
         file_path = self.knowledge_dir / f"employee-{file_stem}.md"
         metadata = {
             "doc_id": f"employee-{file_stem}",
             "company": company,
             "doc_type": document_type,
             "updated_by": actor_name,
+            "company_id": company_id,
+            "upload_scope": "global" if company == "all" else "company",
         }
         body = content.strip()
         if not re.search(r"^#\s+", body, re.MULTILINE):
