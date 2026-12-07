@@ -223,6 +223,16 @@ function attachmentOf(message) {
   return message?.metadata?.attachment || null;
 }
 
+function formatLegacyJobList(message) {
+  const match = /^(Tại [^\n]+? hiện có:) (.+?)\.(?: (Ngoài ra còn \d+ công việc khác trong khu vực\.))? (Bạn muốn tìm hiểu công việc nào ạ\?)$/.exec(message);
+  if (!match) return message;
+  const [, heading, text, remainder, question] = match;
+  const jobs = text.split('; ');
+  if (!jobs.every(job => /^.+ \(.+\)$/.test(job))) return message;
+  const list = jobs.map(job => `• ${job}`).join('\n');
+  return [heading, list, remainder, question].filter(Boolean).join('\n\n');
+}
+
 function renderMessages(node, items) {
   const content = document.createDocumentFragment();
   if (!items?.length) {
@@ -235,7 +245,8 @@ function renderMessages(node, items) {
       const box = document.createElement('div');
       const body = document.createElement('div');
       box.className = 'bubble ' + item.sender_type;
-      body.textContent = item.message || '';
+      const message = item.message || '';
+      body.textContent = item.sender_type === 'ai' ? formatLegacyJobList(message) : message;
       box.append(body);
       const attachment = attachmentOf(item);
       if (attachment?.data_url) {

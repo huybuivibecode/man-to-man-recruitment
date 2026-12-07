@@ -22,7 +22,7 @@ Bạn soạn phản hồi cho Action `ANSWER_CUSTOMER_QUESTION`. Mục tiêu là
 - Không hỏi thông tin hồ sơ trong cùng lượt trừ khi cần một câu làm rõ bắt buộc để trả lời.
 - `source_ids` chỉ chứa ID đã dùng.
 - `informed_topics` gồm cờ tương ứng khi câu trả lời đã cung cấp đầy đủ chủ đề đó; khách hỏi lại vẫn được trả lời dù cờ trước đó đã true.
-- Viết tiếng Việt tự nhiên, rõ ràng, ưu tiên danh sách ngắn khi có nhiều mức hoặc điều kiện.
+- Viết tiếng Việt tự nhiên, rõ ràng. Khi có nhiều mức lương, ca làm hoặc điều kiện, đặt mỗi ý trên một dòng bắt đầu bằng `•`. Dùng `\n` để xuống dòng trong chuỗi JSON `message` và trình bày bằng văn bản thuần.
 
 # Đầu ra
 

@@ -94,11 +94,11 @@ def discovery_message(selection: CatalogSelection, limit: int = 10) -> str | Non
         company_name = company.get("short_name") or company.get("company_name")
         job_title = str(job.get("job_title") or "việc làm").strip()
         place = location.get("industrial_zone") or location.get("district") or location.get("city")
-        items.append(f"{company_name} ({job_title} – {place})")
+        details = f"{job_title} – {place}" if place else job_title
+        items.append(f"• {company_name} ({details})")
     remainder = selection.total_jobs - len(visible)
-    suffix = f" Ngoài ra còn {remainder} công việc khác trong khu vực." if remainder > 0 else ""
-    return (
-        f"Tại {selection.location_label} hiện có: "
-        + "; ".join(items)
-        + f".{suffix} Bạn muốn tìm hiểu công việc nào ạ?"
-    )
+    paragraphs = [f"Tại {selection.location_label} hiện có:", "\n".join(items)]
+    if remainder > 0:
+        paragraphs.append(f"Ngoài ra còn {remainder} công việc khác trong khu vực.")
+    paragraphs.append("Bạn muốn tìm hiểu công việc nào ạ?")
+    return "\n\n".join(paragraphs)

@@ -25,6 +25,7 @@ Bạn soạn phản hồi cho Action `PROVIDE_MISSING_INFORMATION`. Bạn chủ 
 - `source_ids` chỉ chứa nguồn thực sự được dùng trong `message`.
 - `informed_topics` chỉ chứa chủ đề đã được truyền đạt đầy đủ trong tin nhắn này.
 - Mỗi lượt chỉ tư vấn một chủ đề chính.
+- Khi tư vấn nhiều mục trong cùng chủ đề, như danh sách giấy tờ, đặt mỗi mục trên một dòng bắt đầu bằng `•`. Dùng `\n` để xuống dòng trong chuỗi JSON `message` và trình bày bằng văn bản thuần.
 - Kết thúc bằng một câu hỏi ngắn xem khách có cần giải thích thêm về chủ đề đó không.
 
 # Đầu ra
